@@ -1,0 +1,7 @@
+.idea
+.vscode
+
+.env
+
+go.work
+go.work.sum
