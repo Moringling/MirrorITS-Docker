@@ -1,0 +1,90 @@
+package main
+
+import (
+	"context"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/distribution/distribution/v3/configuration"
+	"github.com/distribution/distribution/v3/registry"
+	_ "github.com/distribution/distribution/v3/registry/storage/driver/filesystem"
+	_ "modernc.org/sqlite"
+
+	"hub.itouc.cn/backend/internal/admin"
+	"hub.itouc.cn/backend/internal/client"
+	"hub.itouc.cn/backend/internal/store"
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	go runRegistry(ctx)
+	go runAdmin(ctx)
+
+	<-ctx.Done()
+	log.Println("Shutting down")
+}
+
+func runRegistry(ctx context.Context) {
+	f, err := os.Open("config.yml")
+	if err != nil {
+		log.Fatalf("open config: %v", err)
+	}
+	cfg, err := configuration.Parse(f)
+	if err != nil {
+		log.Fatalf("parse config: %v", err)
+	}
+	reg, err := registry.NewRegistry(ctx, cfg)
+	if err != nil {
+		log.Fatalf("new registry: %v", err)
+	}
+	log.Printf("registry listening on %s", cfg.HTTP.Addr)
+	if err := reg.ListenAndServe(); err != nil {
+		log.Fatalf("registry server: %v", err)
+	}
+}
+
+func runAdmin(ctx context.Context) {
+	dbPath := os.Getenv("DB_PATH")
+	if dbPath == "" {
+		dbPath = "mirror.db"
+	}
+
+	storageRoot := os.Getenv("STORAGE_ROOT")
+	if storageRoot == "" {
+		storageRoot = "/var/lib/registry"
+	}
+
+	db, err := store.Open(dbPath)
+	if err != nil {
+		log.Fatalf("open db: %v", err)
+	}
+	defer db.Close()
+
+	if err := store.Migrate(db, "../migrations/0001_init.sql"); err != nil {
+		log.Fatalf("migrate: %v", err)
+	}
+
+	regClient := client.NewRegistryClient("http://127.0.0.1:5000")
+	srv := &http.Server{
+		Addr:    ":8080",
+		Handler: admin.NewServer(regClient, db, storageRoot).Handler(),
+	}
+
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutdownCtx)
+	}()
+
+	log.Printf("admin api listening on %s", srv.Addr)
+	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Fatalf("admin serve: %v", err)
+	}
+}

@@ -6,3 +6,5 @@ backend/config.yml
 
 go.work
 go.work.sum
+
+mirror.db*
