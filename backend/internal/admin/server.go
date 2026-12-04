@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"hub.itouc.cn/backend/internal/client"
-	"hub.itouc.cn/backend/internal/store"
+	"hub.itstudio.club/backend/internal/client"
+	"hub.itstudio.club/backend/internal/store"
 )
 
 type Server struct {
@@ -28,8 +28,22 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/repositories", s.listRepositories)
 	mux.HandleFunc("GET /api/v1/repositories/{name...}", s.getRepository)
 	mux.HandleFunc("DELETE /api/v1/repositories/{name...}", s.deleteRepository)
+	mux.HandleFunc("GET /api/v1/announcements", s.listAnnouncements)
 	mux.HandleFunc("GET /api/v1/healthz", s.healthz)
 	return mux
+}
+
+func (s *Server) listAnnouncements(w http.ResponseWriter, r *http.Request) {
+	announcements, err := store.ListPublishedAnnouncements(r.Context(), s.db)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"announcements": announcements,
+		"total":         len(announcements),
+	})
 }
 
 func (s *Server) healthz(w http.ResponseWriter, _ *http.Request) {

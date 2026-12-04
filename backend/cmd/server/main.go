@@ -14,9 +14,9 @@ import (
 	_ "github.com/distribution/distribution/v3/registry/storage/driver/filesystem"
 	_ "modernc.org/sqlite"
 
-	"hub.itouc.cn/backend/internal/admin"
-	"hub.itouc.cn/backend/internal/client"
-	"hub.itouc.cn/backend/internal/store"
+	"hub.itstudio.club/backend/internal/admin"
+	"hub.itstudio.club/backend/internal/client"
+	"hub.itstudio.club/backend/internal/store"
 )
 
 func main() {
@@ -72,7 +72,7 @@ func runAdmin(ctx context.Context, cfg *configuration.Configuration) {
 	}
 	defer db.Close()
 
-	if err := store.Migrate(db, "../migrations/0001_init.sql"); err != nil {
+	if err := store.MigrateDir(db, "../migrations"); err != nil {
 		log.Fatalf("migrate: %v", err)
 	}
 

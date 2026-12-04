@@ -1,4 +1,4 @@
-module hub.itouc.cn/backend
+module hub.itstudio.club/backend
 
 go 1.27.4
 

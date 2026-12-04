@@ -2,9 +2,15 @@
 .vscode
 
 .env
+.env.*
+!.env.example
 backend/config.yml
 
 go.work
 go.work.sum
 
 mirror.db*
+
+frontend/node_modules/
+frontend/dist/
+frontend/*.tsbuildinfo
