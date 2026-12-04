@@ -23,14 +23,6 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	go runRegistry(ctx)
-	go runAdmin(ctx)
-
-	<-ctx.Done()
-	log.Println("Shutting down")
-}
-
-func runRegistry(ctx context.Context) {
 	f, err := os.Open("config.yml")
 	if err != nil {
 		log.Fatalf("open config: %v", err)
@@ -39,6 +31,16 @@ func runRegistry(ctx context.Context) {
 	if err != nil {
 		log.Fatalf("parse config: %v", err)
 	}
+	f.Close()
+
+	go runRegistry(ctx, cfg)
+	go runAdmin(ctx, cfg)
+
+	<-ctx.Done()
+	log.Println("Shutting down")
+}
+
+func runRegistry(ctx context.Context, cfg *configuration.Configuration) {
 	reg, err := registry.NewRegistry(ctx, cfg)
 	if err != nil {
 		log.Fatalf("new registry: %v", err)
@@ -49,15 +51,19 @@ func runRegistry(ctx context.Context) {
 	}
 }
 
-func runAdmin(ctx context.Context) {
+func runAdmin(ctx context.Context, cfg *configuration.Configuration) {
 	dbPath := os.Getenv("DB_PATH")
 	if dbPath == "" {
 		dbPath = "mirror.db"
 	}
 
-	storageRoot := os.Getenv("STORAGE_ROOT")
-	if storageRoot == "" {
-		storageRoot = "/var/lib/registry"
+	storageRoot := ""
+	if fsParams, ok := cfg.Storage["filesystem"]; ok {
+		if rootRaw, ok := fsParams["rootdirectory"]; ok {
+			if rootStr, ok := rootRaw.(string); ok {
+				storageRoot = rootStr
+			}
+		}
 	}
 
 	db, err := store.Open(dbPath)
