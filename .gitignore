@@ -2,6 +2,7 @@
 .vscode
 
 .env
+backend/config.yml
 
 go.work
 go.work.sum
