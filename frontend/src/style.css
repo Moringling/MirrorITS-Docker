@@ -552,3 +552,18 @@ h2 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.04em; }
   .hero-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hero-stat:last-child { grid-column: 1 / -1; }
 }
+
+.tag-readme { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.tag-readme summary {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  color: var(--blue); font-size: 12px; list-style: none;
+}
+.tag-readme summary::-webkit-details-marker { display: none; }
+.tag-readme summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+.tag-readme[open] summary { margin-bottom: 12px; }
+.tag-readme .markdown-content { max-width: 78em; font-size: 13px; line-height: 1.8; }
+.tag-files { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.tag-files h3 { margin: 0 0 8px; color: var(--ink-2); font-size: 12px; font-weight: 600; letter-spacing: 0; }
+.tag-files a { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; margin-right: 14px; color: var(--blue); font-size: 12px; }
+.tag-files a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.tag-files a small { color: var(--ink-2); font-size: 10px; }

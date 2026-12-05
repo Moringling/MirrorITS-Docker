@@ -8,13 +8,15 @@ import LanguagePicker from './components/LanguagePicker.vue'
 import ExplorePage from './components/ExplorePage.vue'
 import StatusPage from './components/StatusPage.vue'
 import AnnouncementsPage from './components/AnnouncementsPage.vue'
+import AdminPage from './components/AdminPage.vue'
 import { readPreference, savePreference, type Locale } from './locales'
 
 const { t, locale } = useI18n()
 const pathname = window.location.pathname.replace(/\/+$/, '') || '/'
 const isStatusPage = pathname === '/status'
 const isAnnouncementsPage = pathname === '/announcements'
-const isExplorePage = !isStatusPage && !isAnnouncementsPage
+const isAdminPage = pathname === '/admin' || pathname.startsWith('/admin/')
+const isExplorePage = !isStatusPage && !isAnnouncementsPage && !isAdminPage
 
 type Theme = 'light' | 'dark' | 'system'
 const storedTheme = readPreference('mirrorits.theme')
@@ -40,7 +42,7 @@ const navigation = [
 ]
 
 function pageTitle() {
-  const section = isStatusPage ? t('status.title') : isAnnouncementsPage ? t('announcements.title') : t('images.title')
+  const section = isAdminPage ? t('admin.title') : isStatusPage ? t('status.title') : isAnnouncementsPage ? t('announcements.title') : t('images.title')
   return `${section} · ${t('common.brand')} ${t('common.product')}`
 }
 
@@ -90,7 +92,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <a class="skip-link" :href="isStatusPage ? '#site-status' : isAnnouncementsPage ? '#announcements' : '#mirrors'">{{ t(isStatusPage ? 'common.skipStatus' : isAnnouncementsPage ? 'common.skipAnnouncements' : 'common.skip') }}</a>
+  <a class="skip-link" :href="isAdminPage ? '#administration' : isStatusPage ? '#site-status' : isAnnouncementsPage ? '#announcements' : '#mirrors'">{{ t(isAdminPage ? 'common.skipAdmin' : isStatusPage ? 'common.skipStatus' : isAnnouncementsPage ? 'common.skipAnnouncements' : 'common.skip') }}</a>
 
   <header class="site-header">
     <a href="/" class="brand" :aria-label="t('common.siteName')">
@@ -146,12 +148,13 @@ onBeforeUnmount(() => {
   </header>
 
   <main class="page-width">
-    <StatusPage v-if="isStatusPage" />
+    <AdminPage v-if="isAdminPage" />
+    <StatusPage v-else-if="isStatusPage" />
     <AnnouncementsPage v-else-if="isAnnouncementsPage" />
     <ExplorePage v-else ref="explorePage" />
   </main>
 
-  <div class="footer-affiliations">
+  <div v-if="!isAdminPage" class="footer-affiliations">
     <a class="footer-affiliation footer-studio" href="https://www.itouc.cn/" target="_blank" rel="noopener noreferrer" :aria-label="t('common.studio')">
       <img src="/assets/itstudio.png" alt="" width="3849" height="990" />
     </a>
@@ -160,7 +163,7 @@ onBeforeUnmount(() => {
     </a>
   </div>
 
-  <footer class="site-footer">
+  <footer v-if="!isAdminPage" class="site-footer">
     <div class="page-width">
       <div class="footer-main">
         <div class="footer-identity">

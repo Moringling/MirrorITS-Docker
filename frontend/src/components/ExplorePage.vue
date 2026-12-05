@@ -2,13 +2,14 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  ArrowRight, Boxes, Check, ChevronDown, Container, Copy, ExternalLink, Package,
-  RefreshCw, Search, Server, X,
+  ArrowRight, Boxes, Check, ChevronDown, Container, Copy, Download, ExternalLink,
+  FileText, Package, RefreshCw, Search, Server, X,
 } from 'lucide-vue-next'
-import { api, mainMirrorSite, registryHost, repositoryPath, type TagsResponse } from '../api'
+import { api, mainMirrorSite, registryHost, repositoryPath, type RepositoryFile, type TagsResponse } from '../api'
 import { announcementUrl, useAnnouncements } from '../announcements'
 import { copyText } from '../copy-text'
 import { categoryOrder, type CategoryFilter, type ImageEntry } from '../images'
+import MarkdownContent from './MarkdownContent.vue'
 import { useCatalog } from '../useCatalog'
 import { useHealth } from '../useHealth'
 
@@ -25,7 +26,15 @@ const search = ref('')
 const searchInput = ref<HTMLInputElement>()
 const category = ref<CategoryFilter>('all')
 const expanded = reactive(new Set<string>())
-const tagStates = reactive<Record<string, { loading: boolean; error: boolean; tags: string[] }>>({})
+interface TagState {
+  loading: boolean
+  error: boolean
+  tags: string[]
+  readme: string
+  files: RepositoryFile[]
+}
+
+const tagStates = reactive<Record<string, TagState>>({})
 const tagLimits = reactive<Record<string, number>>({})
 const copiedKey = ref('')
 
@@ -58,6 +67,8 @@ const filteredEntries = computed(() => {
       entry.shortName,
       description(entry),
       ...(tagStates[entry.name]?.tags || []),
+      tagStates[entry.name]?.readme || '',
+      ...(tagStates[entry.name]?.files || []).map(file => file.originalName),
     ].join(' ').toLowerCase().includes(query)
   })
 })
@@ -77,7 +88,7 @@ const hasFilters = computed(() => Boolean(search.value.trim()) || category.value
 const showEmpty = computed(() => !loading.value && filteredEntries.value.length === 0)
 
 function description(entry: ImageEntry) {
-  return t(`images.descriptions.${entry.descriptionKey}`)
+  return entry.customDescription || t(`images.descriptions.${entry.descriptionKey}`)
 }
 
 function tagButtonLabel(entry: ImageEntry) {
@@ -85,8 +96,19 @@ function tagButtonLabel(entry: ImageEntry) {
   if (!state) return t('images.loadTags')
   if (state.loading) return t('images.loadingTags')
   if (state.error) return t('images.retry')
+  if (!state.tags.length && (state.readme || state.files.length)) return t('images.details')
   if (!state.tags.length) return t('images.tagsEmpty')
   return t('images.tagCount', { count: state.tags.length })
+}
+
+function fileUrl(name: string, id: number) {
+  return `/api/v1/files/${repositoryPath(name)}?id=${id}`
+}
+
+function fileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
 function tagLimit(name: string) {
@@ -106,16 +128,25 @@ function showMoreTags(name: string) {
 }
 
 async function loadTags(name: string) {
-  tagStates[name] = { loading: true, error: false, tags: tagStates[name]?.tags || [] }
+  const previous = tagStates[name]
+  tagStates[name] = {
+    loading: true,
+    error: false,
+    tags: previous?.tags || [],
+    readme: previous?.readme || '',
+    files: previous?.files || [],
+  }
   try {
     const data = await api<TagsResponse>(`/repositories/${repositoryPath(name)}`)
     tagStates[name] = {
       loading: false,
       error: false,
       tags: [...(data.tags || [])].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })),
+      readme: data.metadata?.readme || '',
+      files: data.files || [],
     }
   } catch {
-    tagStates[name] = { loading: false, error: true, tags: [] }
+    tagStates[name] = { loading: false, error: true, tags: [], readme: '', files: [] }
   }
 }
 
@@ -321,39 +352,53 @@ defineExpose({ focusSearch })
                             <span>{{ t('images.tagsFailed') }}</span>
                             <button class="text-button" type="button" @click="loadTags(entry.name)">{{ t('images.retry') }}<ArrowRight :size="14" /></button>
                           </div>
-                          <template v-else-if="tagStates[entry.name]?.tags.length">
-                            <div class="tag-chips">
-                              <button
-                                v-for="tag in visibleTags(entry.name)"
-                                :key="tag"
-                                type="button"
-                                class="tag-chip"
-                                :title="pullCommand(entry.name, tag)"
-                                @click="copyValue(pullCommand(entry.name, tag), tagCopyKey(entry.name, tag))"
-                              >
-                                <Check v-if="copiedKey === tagCopyKey(entry.name, tag)" :size="12" aria-hidden="true" />
-                                <span>{{ tag }}</span>
-                              </button>
-                              <button v-if="remainingTags(entry.name)" type="button" class="tag-chip more-tags" @click="showMoreTags(entry.name)">
-                                {{ t('images.moreTags', { count: remainingTags(entry.name) }) }}
-                              </button>
-                            </div>
-                            <div class="tag-pull-row">
-                              <span>{{ t('images.pull') }}</span>
-                              <code>{{ pullCommand(entry.name) }}</code>
-                              <button
-                                type="button"
-                                class="inline-copy"
-                                :aria-label="t('images.copyPull')"
-                                :title="t('images.copyPull')"
-                                @click="copyValue(pullCommand(entry.name), `pull:${entry.name}`)"
-                              >
-                                <Check v-if="copiedKey === `pull:${entry.name}`" :size="15" aria-hidden="true" />
-                                <Copy v-else :size="15" aria-hidden="true" />
-                              </button>
+                          <template v-else>
+                            <template v-if="tagStates[entry.name]?.tags.length">
+                              <div class="tag-chips">
+                                <button
+                                  v-for="tag in visibleTags(entry.name)"
+                                  :key="tag"
+                                  type="button"
+                                  class="tag-chip"
+                                  :title="pullCommand(entry.name, tag)"
+                                  @click="copyValue(pullCommand(entry.name, tag), tagCopyKey(entry.name, tag))"
+                                >
+                                  <Check v-if="copiedKey === tagCopyKey(entry.name, tag)" :size="12" aria-hidden="true" />
+                                  <span>{{ tag }}</span>
+                                </button>
+                                <button v-if="remainingTags(entry.name)" type="button" class="tag-chip more-tags" @click="showMoreTags(entry.name)">
+                                  {{ t('images.moreTags', { count: remainingTags(entry.name) }) }}
+                                </button>
+                              </div>
+                              <div class="tag-pull-row">
+                                <span>{{ t('images.pull') }}</span>
+                                <code>{{ pullCommand(entry.name) }}</code>
+                                <button
+                                  type="button"
+                                  class="inline-copy"
+                                  :aria-label="t('images.copyPull')"
+                                  :title="t('images.copyPull')"
+                                  @click="copyValue(pullCommand(entry.name), `pull:${entry.name}`)"
+                                >
+                                  <Check v-if="copiedKey === `pull:${entry.name}`" :size="15" aria-hidden="true" />
+                                  <Copy v-else :size="15" aria-hidden="true" />
+                                </button>
+                              </div>
+                            </template>
+                            <p v-else class="tag-message">{{ t('images.tagsEmpty') }}</p>
+                            <details v-if="tagStates[entry.name]?.readme" class="tag-readme">
+                              <summary><FileText :size="15" aria-hidden="true" />{{ t('images.readme') }}</summary>
+                              <MarkdownContent :source="tagStates[entry.name]?.readme" />
+                            </details>
+                            <div v-if="tagStates[entry.name]?.files.length" class="tag-files">
+                              <h3>{{ t('images.files') }}</h3>
+                              <a v-for="file in tagStates[entry.name]?.files" :key="file.id" :href="fileUrl(entry.name, file.id)">
+                                <Download :size="15" aria-hidden="true" />
+                                <span>{{ file.originalName }}</span>
+                                <small>{{ fileSize(file.sizeBytes) }}</small>
+                              </a>
                             </div>
                           </template>
-                          <p v-else class="tag-message">{{ t('images.tagsEmpty') }}</p>
                         </div>
                       </td>
                     </tr>

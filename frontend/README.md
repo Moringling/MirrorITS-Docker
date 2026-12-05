@@ -1,6 +1,6 @@
 # MirrorITS Docker WebUI
 
-MirrorITS Docker 镜像站前端，使用 Vue 3、TypeScript 和 Vite 构建，界面样式、图标与 [OUCMirror-WebUI](../OUCMirror-WebUI) 保持一致。
+MirrorITS Docker 镜像站前端，使用 Vue 3、TypeScript 和 Vite 构建，界面样式、图标与软件镜像站保持一致。
 
 ## 功能
 
@@ -9,6 +9,7 @@ MirrorITS Docker 镜像站前端，使用 Vue 3、TypeScript 和 Vite 构建，�
 - 标签与拉取命令：展开仓库标签，点击标签或按钮即可复制 `docker pull` 命令。
 - 站点状态：检查管理 API 与镜像目录的可用性，并展示镜像分区统计。
 - 站点公告：从后端 `/api/v1/announcements` 读取已发布公告并渲染 Markdown。
+- 管理后台：`/admin`，支持登录、镜像信息/README/补充文件管理、标签与缓存操作、镜像删除、公告发布与修改。
 - 深色/浅色主题和中英文界面。
 
 ## 本地开发
@@ -46,8 +47,9 @@ npm run build
 
 1. 提供 `dist/` 下的静态文件；
 2. 将 `/api/` 反向代理到 Go 管理 API；
-3. 将 `/status`、`/announcements` 等前端路由回退到 `index.html`；
-4. 如需直接在本域名拉取镜像，将 `/v2/` 反向代理到 Registry（默认 `127.0.0.1:5000`）。
+3. 将 `/status`、`/announcements`、`/admin` 等前端路由回退到 `index.html`；
+4. 如需直接在本域名拉取镜像，将 `/v2/` 反向代理到 Registry（默认 `127.0.0.1:5000`）；
+5. `/api/` 需要允许补充文件上传，示例中设置了 200 MB 请求体上限。
 
 Nginx 示例：
 
@@ -65,6 +67,7 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        client_max_body_size 200m;
     }
 
     location /v2/ {
@@ -84,13 +87,35 @@ server {
 
 如果前端与 Registry 使用不同域名，请通过 `VITE_REGISTRY_HOST` 指定实际用于镜像拉取的地址，并在对应域名下将 `/v2/` 代理到 Registry。
 
+## 管理后台
+
+首次部署时创建管理员账号（在 `backend/` 目录执行）：
+
+```bash
+go run ./cmd/server -init-admin admin
+```
+
+命令会输出随机密码；也可以追加 `-admin-password 'your-password'` 指定密码。账号保存在 SQLite 的 `users` 表中，后台地址为 `/admin`。
+
+后台支持：
+
+- 编辑镜像简介、分区、项目地址、README 和是否在首页显示。
+- 创建和删除镜像标签；删除标签会删除对应清单，共享清单的其他标签也会失效。
+- 手动触发镜像缓存任务，并查看进度与结果。
+- 删除整个镜像缓存、元数据和补充文件。
+- 上传、下载和删除补充文件。
+- 新建、编辑、置顶、发布、转为草稿和删除站点公告。
+
+补充文件默认保存在数据库文件同级的 `uploads/` 目录，可通过 `UPLOAD_DIR` 覆盖；迁移目录默认是 `../migrations`，可通过 `MIGRATIONS_DIR` 覆盖。管理 API 默认监听 `:8080`，Registry 默认地址为 `http://127.0.0.1:5000`，可分别通过 `ADMIN_ADDR`、`REGISTRY_URL` 覆盖。管理接口使用 HttpOnly 会话 Cookie 和 `X-CSRF-Token` 校验写请求；部署在 HTTPS 反向代理后请保留 `X-Forwarded-Proto` 头。
+
 ## 维护公告与镜像分区
 
-公告不再写在前端代码中。后端通过 `/api/v1/announcements` 返回 `announcements` 表中 `published = 1` 的记录，前端只负责展示、空状态和加载失败重试。后续后台管理页面可以直接复用该数据结构发布、修改和下线公告；写接口和权限校验将随后台页面一起实现。
+公告数据不再写在前端代码中。后端通过 `/api/v1/announcements` 返回 `announcements` 表中 `published = 1` 的记录，前端只负责展示、空状态和加载失败重试。
 
 - 公告数据表：`migrations/0002_announcements.sql`。
 - 公告读取逻辑：`backend/internal/store/store.go` 的 `ListPublishedAnnouncements`。
-- 公开接口：`GET /api/v1/announcements`。
+- 公开接口：`GET /api/v1/announcements`；管理接口：`/api/v1/admin/announcements`。
+- 镜像元数据与补充文件：`migrations/0003_admin.sql`。
 - 镜像分区规则、常见镜像描述：`src/images.ts`。
 - 默认镜像拉取地址：`.env` 中的 `VITE_REGISTRY_HOST`，或直接修改 `src/api.ts` 中的默认值。
 
@@ -100,11 +125,11 @@ server {
 frontend/
 |-- public/assets/        # 复用 OUC 的图标与品牌资源
 |-- src/
-|   |-- components/       # 探索镜像、站点状态、公告页面
+|   |-- components/       # 探索镜像、站点状态、公告、管理后台
 |   |-- locales/          # 中英文文案
-|   |-- api.ts            # Go 管理 API 客户端
+|   |-- api.ts            # Go 管理 API 客户端与会话 CSRF
 |   |-- images.ts         # 镜像分区与描述
-|   `-- useCatalog.ts     # Registry 目录加载
+|   `-- useCatalog.ts     # Registry 目录与镜像元数据加载
 |-- index.html
 |-- package.json
 |-- tsconfig.json

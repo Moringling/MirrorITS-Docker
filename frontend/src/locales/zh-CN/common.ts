@@ -7,6 +7,7 @@ export default {
   skip: '跳转到镜像列表',
   skipStatus: '跳转到站点状态',
   skipAnnouncements: '跳转到站点公告',
+  skipAdmin: '跳转到管理后台',
   loading: '正在加载镜像数据…',
   unavailable: '镜像数据暂时不可用，请稍后刷新。',
 

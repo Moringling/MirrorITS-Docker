@@ -11,6 +11,7 @@ export interface ImageEntry {
   category: ImageCategory
   official: boolean
   descriptionKey: string
+  customDescription?: string
   hubUrl: string
 }
 

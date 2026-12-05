@@ -2,10 +2,14 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"flag"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -20,6 +24,15 @@ import (
 )
 
 func main() {
+	initAdmin := flag.String("init-admin", "", "create or reset an admin user and exit")
+	adminPassword := flag.String("admin-password", "", "password for -init-admin; a random password is generated when empty")
+	flag.Parse()
+
+	if *initAdmin != "" {
+		initAdminUser(*initAdmin, *adminPassword)
+		return
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -40,6 +53,55 @@ func main() {
 	log.Println("Shutting down")
 }
 
+func databasePath() string {
+	if value := os.Getenv("DB_PATH"); value != "" {
+		return value
+	}
+	return "mirror.db"
+}
+
+func migrationsPath() string {
+	if value := os.Getenv("MIGRATIONS_DIR"); value != "" {
+		return value
+	}
+	return "../migrations"
+}
+
+func openDatabase(path string) (*sql.DB, error) {
+	db, err := store.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := store.MigrateDir(db, migrationsPath()); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+func initAdminUser(username, password string) {
+	if password == "" {
+		generated, err := admin.GeneratePassword()
+		if err != nil {
+			log.Fatalf("generate password: %v", err)
+		}
+		password = generated
+	}
+	db, err := openDatabase(databasePath())
+	if err != nil {
+		log.Fatalf("open db: %v", err)
+	}
+	defer db.Close()
+	hash, err := admin.HashPassword(password)
+	if err != nil {
+		log.Fatalf("hash password: %v", err)
+	}
+	if err := store.UpsertUser(context.Background(), db, username, hash); err != nil {
+		log.Fatalf("save admin: %v", err)
+	}
+	log.Printf("admin user %q created. password: %s", username, password)
+}
+
 func runRegistry(ctx context.Context, cfg *configuration.Configuration) {
 	reg, err := registry.NewRegistry(ctx, cfg)
 	if err != nil {
@@ -52,10 +114,7 @@ func runRegistry(ctx context.Context, cfg *configuration.Configuration) {
 }
 
 func runAdmin(ctx context.Context, cfg *configuration.Configuration) {
-	dbPath := os.Getenv("DB_PATH")
-	if dbPath == "" {
-		dbPath = "mirror.db"
-	}
+	dbPath := databasePath()
 
 	storageRoot := ""
 	if fsParams, ok := cfg.Storage["filesystem"]; ok {
@@ -66,20 +125,29 @@ func runAdmin(ctx context.Context, cfg *configuration.Configuration) {
 		}
 	}
 
-	db, err := store.Open(dbPath)
+	db, err := openDatabase(dbPath)
 	if err != nil {
 		log.Fatalf("open db: %v", err)
 	}
 	defer db.Close()
 
-	if err := store.MigrateDir(db, "../migrations"); err != nil {
-		log.Fatalf("migrate: %v", err)
+	uploadDir := os.Getenv("UPLOAD_DIR")
+	if uploadDir == "" {
+		uploadDir = filepath.Join(filepath.Dir(dbPath), "uploads")
 	}
 
-	regClient := client.NewRegistryClient("http://127.0.0.1:5000")
+	registryURL := strings.TrimRight(os.Getenv("REGISTRY_URL"), "/")
+	if registryURL == "" {
+		registryURL = "http://127.0.0.1:5000"
+	}
+	adminAddr := os.Getenv("ADMIN_ADDR")
+	if adminAddr == "" {
+		adminAddr = ":8080"
+	}
+	regClient := client.NewRegistryClient(registryURL)
 	srv := &http.Server{
-		Addr:    ":8080",
-		Handler: admin.NewServer(regClient, db, storageRoot).Handler(),
+		Addr:    adminAddr,
+		Handler: admin.NewServer(regClient, db, storageRoot, uploadDir).Handler(),
 	}
 
 	go func() {

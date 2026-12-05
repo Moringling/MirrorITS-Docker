@@ -7,6 +7,7 @@ export default {
   skip: 'Skip to the image list',
   skipStatus: 'Skip to site status',
   skipAnnouncements: 'Skip to announcements',
+  skipAdmin: 'Skip to administration',
   loading: 'Loading images…',
   unavailable: 'Image data is unavailable. Please refresh shortly.',
 

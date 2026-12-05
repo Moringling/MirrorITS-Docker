@@ -1,11 +1,43 @@
+export interface RepositoryDetailSummary {
+  name: string
+  description: string
+  category: string
+  website: string
+  visible: boolean
+  hasReadme: boolean
+}
+
 export interface RepositoriesResponse {
   repositories: string[]
+  details?: RepositoryDetailSummary[]
   total: number
+}
+
+export interface RepositoryFile {
+  id: number
+  repository: string
+  filename: string
+  originalName: string
+  contentType: string
+  sizeBytes: number
+  createdAt: string
+}
+
+export interface RepositoryMetadata {
+  name: string
+  description: string
+  readme: string
+  category: string
+  website: string
+  visible: boolean
+  updatedAt: string
 }
 
 export interface TagsResponse {
   name: string
   tags: string[]
+  metadata?: RepositoryMetadata
+  files?: RepositoryFile[]
 }
 
 export interface Announcement {
@@ -24,15 +56,53 @@ export interface AnnouncementsResponse {
   total: number
 }
 
+export interface AdminSession {
+  username: string
+  csrf: string
+}
+
+export interface AdminRepositorySummary {
+  name: string
+  metadata: RepositoryMetadata
+  fileCount: number
+}
+
+export interface AdminRepositoryDetail {
+  name: string
+  tags: string[]
+  metadata: RepositoryMetadata
+  files: RepositoryFile[]
+}
+
+export interface CacheJob {
+  id: string
+  name: string
+  reference: string
+  state: 'queued' | 'running' | 'success' | 'failed'
+  message: string
+  error: string
+  doneBytes: number
+  totalBytes: number
+  startedAt: number
+  finishedAt: number
+}
+
 export class ApiError extends Error {
   constructor(public code: string, public status: number) {
     super(code)
   }
 }
 
+let csrf = ''
+export function setSession(value: AdminSession | null) {
+  csrf = value?.csrf ?? ''
+}
+export const jsonBody = (value: unknown) => JSON.stringify(value)
+
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers)
   if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json')
+  if (options.method && !['GET', 'HEAD'].includes(options.method) && csrf) headers.set('X-CSRF-Token', csrf)
   let response: Response
   try {
     response = await fetch(`/api/v1${path}`, { ...options, headers, credentials: 'same-origin' })
