@@ -19,12 +19,57 @@ import (
 )
 
 var tagPattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
+var imageNamePattern = regexp.MustCompile(`^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*$`)
 
 func validateTag(tag string) error {
 	if !tagPattern.MatchString(tag) {
 		return errors.New("invalid tag")
 	}
 	return nil
+}
+
+func normalizeCategory(value string) (string, error) {
+	category := strings.TrimSpace(value)
+	if category == "" {
+		return "docker", nil
+	}
+	if category != "docker" && category != "k8s" && category != "other" {
+		return "", errors.New("invalid category")
+	}
+	return category, nil
+}
+
+func normalizeWebsite(value string) (string, error) {
+	website := strings.TrimSpace(value)
+	if website == "" {
+		return "", nil
+	}
+	parsed, err := url.Parse(website)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return "", errors.New("website must be an http(s) URL")
+	}
+	return website, nil
+}
+
+// normalizeImageName turns common Docker Hub input into the repository path
+// used by the local registry. Official images such as "nginx" become
+// "library/nginx".
+func normalizeImageName(raw string) (string, error) {
+	name := strings.ToLower(strings.TrimSpace(raw))
+	for _, prefix := range []string{"https://", "http://", "docker.io/", "index.docker.io/", "registry-1.docker.io/"} {
+		name = strings.TrimPrefix(name, prefix)
+	}
+	name = strings.Trim(name, "/")
+	if name == "" {
+		return "", errors.New("image name is required")
+	}
+	if !strings.Contains(name, "/") {
+		name = "library/" + name
+	}
+	if len(name) > 255 || !imageNamePattern.MatchString(name) {
+		return "", errors.New("invalid repository name")
+	}
+	return name, nil
 }
 
 type repositorySummary struct {
@@ -114,18 +159,15 @@ func (s *Server) adminUpdateRepository(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errors.New("invalid request"))
 		return
 	}
-	category := strings.TrimSpace(input.Category)
-	if category != "docker" && category != "k8s" && category != "other" {
-		writeError(w, http.StatusBadRequest, errors.New("invalid category"))
+	category, err := normalizeCategory(input.Category)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	website := strings.TrimSpace(input.Website)
-	if website != "" {
-		parsed, err := url.Parse(website)
-		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-			writeError(w, http.StatusBadRequest, errors.New("website must be an http(s) URL"))
-			return
-		}
+	website, err := normalizeWebsite(input.Website)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
 	}
 	item := store.RepositoryMetadata{
 		Name:        name,
@@ -145,6 +187,92 @@ func (s *Server) adminUpdateRepository(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, saved)
+}
+
+type createRepositoryInput struct {
+	Name        string  `json:"name"`
+	Tag         string  `json:"tag"`
+	Description *string `json:"description"`
+	Readme      *string `json:"readme"`
+	Category    *string `json:"category"`
+	Website     *string `json:"website"`
+	Visible     *bool   `json:"visible"`
+}
+
+// createRepository adds a Docker Hub image to the mirror. It stores the image
+// metadata and asks the pull-through registry to cache the requested tag in
+// the background.
+func (s *Server) createRepository(w http.ResponseWriter, r *http.Request) {
+	var input createRepositoryInput
+	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+		writeError(w, http.StatusBadRequest, errors.New("invalid request"))
+		return
+	}
+	name, err := normalizeImageName(input.Name)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	tag := strings.TrimSpace(input.Tag)
+	if tag == "" {
+		tag = "latest"
+	}
+	if err := validateTag(tag); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+
+	item, _, err := store.GetRepositoryMetadata(r.Context(), s.db, name)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	if input.Description != nil {
+		item.Description = strings.TrimSpace(*input.Description)
+	}
+	if input.Readme != nil {
+		item.Readme = *input.Readme
+	}
+	if input.Category != nil {
+		item.Category, err = normalizeCategory(*input.Category)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+	}
+	if input.Website != nil {
+		item.Website, err = normalizeWebsite(*input.Website)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+	}
+	if input.Visible != nil {
+		item.Visible = *input.Visible
+	}
+	item.Name = name
+	if err := store.UpsertRepositoryMetadata(r.Context(), s.db, item); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+
+	job, err := s.enqueueCache(name, tag)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	saved, _, err := store.GetRepositoryMetadata(r.Context(), s.db, name)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{
+		"name":     name,
+		"tag":      tag,
+		"metadata": saved,
+		"job":      job,
+	})
 }
 
 func (s *Server) adminCreateTag(w http.ResponseWriter, r *http.Request) {

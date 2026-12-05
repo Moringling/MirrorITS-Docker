@@ -20,6 +20,7 @@ import (
 
 	"hub.itstudio.club/backend/internal/admin"
 	"hub.itstudio.club/backend/internal/client"
+	"hub.itstudio.club/backend/internal/stats"
 	"hub.itstudio.club/backend/internal/store"
 )
 
@@ -130,6 +131,20 @@ func runAdmin(ctx context.Context, cfg *configuration.Configuration) {
 		log.Fatalf("open db: %v", err)
 	}
 	defer db.Close()
+
+	accessLogPath := os.Getenv("ACCESS_LOG_PATH")
+	if accessLogPath == "" {
+		accessLogPath = "/var/log/nginx/mirror.access.log"
+	}
+	statsInterval := 24 * time.Hour
+	if value := os.Getenv("STATS_INTERVAL"); value != "" {
+		parsed, err := time.ParseDuration(value)
+		if err != nil {
+			log.Fatalf("parse STATS_INTERVAL: %v", err)
+		}
+		statsInterval = parsed
+	}
+	go stats.Run(ctx, db, accessLogPath, statsInterval)
 
 	uploadDir := os.Getenv("UPLOAD_DIR")
 	if uploadDir == "" {

@@ -56,6 +56,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/admin/announcements/{id}", s.withAdmin(s.deleteAnnouncement))
 
 	mux.HandleFunc("GET /api/v1/admin/repositories", s.withAuth(s.adminListRepositories))
+	mux.HandleFunc("POST /api/v1/admin/repositories", s.withAdmin(s.createRepository))
 	mux.HandleFunc("GET /api/v1/admin/repositories/{name...}", s.withAuth(s.adminGetRepository))
 	mux.HandleFunc("PUT /api/v1/admin/repositories/{name...}", s.withAdmin(s.adminUpdateRepository))
 	mux.HandleFunc("DELETE /api/v1/admin/repositories/{name...}", s.withAdmin(s.deleteRepository))
@@ -65,6 +66,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/admin/tags/{name...}", s.withAdmin(s.adminDeleteTag))
 	mux.HandleFunc("POST /api/v1/admin/cache/{name...}", s.withAdmin(s.startCache))
 	mux.HandleFunc("GET /api/v1/admin/cache-jobs/{id}", s.withAuth(s.cacheJob))
+	mux.HandleFunc("GET /api/v1/admin/stats", s.withAuth(s.adminStats))
 	return mux
 }
 

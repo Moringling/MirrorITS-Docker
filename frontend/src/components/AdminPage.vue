@@ -8,9 +8,12 @@ import {
 import {
   api, ApiError, jsonBody, repositoryPath, setSession,
   type AdminRepositoryDetail, type AdminRepositorySummary, type AdminSession,
-  type Announcement, type CacheJob, type RepositoryFile, type RepositoryMetadata,
+  type Announcement, type CacheJob, type ImageRequestStatsResponse,
+  type RepositoryFile, type RepositoryMetadata,
 } from '../api'
 import MarkdownContent from './MarkdownContent.vue'
+
+type AdminTab = 'images' | 'announcements' | 'stats'
 
 const { t, d } = useI18n()
 const session = ref<AdminSession | null>(null)
@@ -18,7 +21,7 @@ const checking = ref(true)
 const busy = ref(false)
 const error = ref('')
 const notice = ref('')
-const tab = ref<'images' | 'announcements'>('images')
+const tab = ref<AdminTab>('images')
 const credentials = reactive({ username: '', password: '' })
 
 const repositories = ref<AdminRepositorySummary[]>([])
@@ -32,6 +35,17 @@ const cacheTag = ref('')
 const cacheJob = ref<CacheJob | null>(null)
 const uploading = ref(false)
 
+const addImageOpen = ref(false)
+const newImage = reactive({
+  name: '', tag: 'latest', description: '', category: 'docker', website: '', visible: true,
+})
+const newImageJob = ref<CacheJob | null>(null)
+const newImageName = ref('')
+
+const statsData = ref<ImageRequestStatsResponse | null>(null)
+const statsDays = ref(7)
+const statsSearch = ref('')
+
 const articles = ref<Announcement[]>([])
 const articleEditor = ref<Announcement | null>(null)
 const articleDate = ref('')
@@ -41,6 +55,7 @@ const articleForm = ref<HTMLFormElement>()
 const confirmation = ref<{ message: string; action: () => Promise<void> } | null>(null)
 const confirmDialog = ref<HTMLDialogElement>()
 let cacheTimer: ReturnType<typeof setInterval> | undefined
+let addTimer: ReturnType<typeof setInterval> | undefined
 
 const filteredRepositories = computed(() => {
   const query = repositorySearch.value.trim().toLowerCase()
@@ -55,6 +70,11 @@ const cachePercent = computed(() => {
   if (!cacheJob.value || !cacheJob.value.totalBytes) return 0
   return Math.min(100, Math.round(cacheJob.value.doneBytes / cacheJob.value.totalBytes * 100))
 })
+const addRunning = computed(() => newImageJob.value?.state === 'queued' || newImageJob.value?.state === 'running')
+const addCachePercent = computed(() => {
+  if (!newImageJob.value || !newImageJob.value.totalBytes) return 0
+  return Math.min(100, Math.round(newImageJob.value.doneBytes / newImageJob.value.totalBytes * 100))
+})
 
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value))
 
@@ -68,7 +88,10 @@ function message(value: unknown) {
       'title is required': t('admin.errors.titleRequired'),
       'published announcements need a body': t('admin.errors.bodyRequired'),
       'date must be RFC3339': t('admin.errors.invalidDate'),
+      'image name is required': t('admin.errors.nameRequired'),
+      'invalid repository name': t('admin.errors.invalidName'),
       'invalid tag': t('admin.errors.invalidTag'),
+      'invalid category': t('admin.errors.invalidCategory'),
       'website must be an http(s) URL': t('admin.errors.invalidWebsite'),
     }
     if (errors[value.code]) return errors[value.code]
@@ -114,16 +137,17 @@ async function logout() {
   articleEditor.value = null
 }
 
-function changeTab(value: 'images' | 'announcements') {
+function changeTab(value: AdminTab) {
   void run(async () => {
     tab.value = value
     await loadTab(value)
   })
 }
 
-async function loadTab(value: 'images' | 'announcements') {
+async function loadTab(value: AdminTab) {
   if (value === 'images') await loadRepositories()
-  else await loadArticles()
+  else if (value === 'announcements') await loadArticles()
+  else await loadStats()
 }
 
 async function loadRepositories() {
@@ -226,6 +250,79 @@ async function pollCache(id: string) {
   }
 }
 
+function openAddImage() {
+  addImageOpen.value = true
+  newImage.name = ''
+  newImage.tag = 'latest'
+  newImage.description = ''
+  newImage.category = 'docker'
+  newImage.website = ''
+  newImage.visible = true
+  newImageJob.value = null
+  newImageName.value = ''
+  error.value = ''
+  notice.value = ''
+  stopAddTimer()
+}
+
+function closeAddImage() {
+  if (addRunning.value) return
+  addImageOpen.value = false
+  newImageJob.value = null
+  stopAddTimer()
+}
+
+function stopAddTimer() {
+  if (addTimer) clearInterval(addTimer)
+  addTimer = undefined
+}
+
+async function createImage() {
+  if (!newImage.name.trim() || addRunning.value) return
+  const result = await api<{
+    name: string
+    tag: string
+    metadata: RepositoryMetadata
+    job: CacheJob
+  }>('/admin/repositories', {
+    method: 'POST',
+    body: jsonBody({
+      name: newImage.name.trim(),
+      tag: newImage.tag.trim() || 'latest',
+      description: newImage.description,
+      category: newImage.category,
+      website: newImage.website,
+      visible: newImage.visible,
+    }),
+  })
+  newImageName.value = result.name
+  newImageJob.value = result.job
+  notice.value = t('admin.images.addStarted', { name: result.name, tag: result.tag })
+  stopAddTimer()
+  addTimer = setInterval(() => { void pollNewImage(result.job.id) }, 1000)
+}
+
+async function pollNewImage(id: string) {
+  try {
+    const job = await api<CacheJob>(`/admin/cache-jobs/${id}`)
+    newImageJob.value = job
+    if (job.state === 'success') {
+      stopAddTimer()
+      await loadRepositories()
+      await openRepository(newImageName.value)
+      addImageOpen.value = false
+      newImageJob.value = null
+      notice.value = t('admin.images.imageAdded', { name: newImageName.value })
+    } else if (job.state === 'failed') {
+      stopAddTimer()
+      error.value = job.error || t('admin.images.cacheFailed')
+    }
+  } catch (value) {
+    stopAddTimer()
+    error.value = message(value)
+  }
+}
+
 function deleteImage() {
   if (!detail.value) return
   const name = detail.value.name
@@ -285,6 +382,12 @@ function formatCacheBytes(bytes: number) {
 async function loadArticles() {
   const data = await api<{ announcements: Announcement[] }>('/admin/announcements')
   articles.value = data.announcements
+}
+
+async function loadStats() {
+  const params = new URLSearchParams({ days: String(statsDays.value) })
+  if (statsSearch.value.trim()) params.set('q', statsSearch.value.trim())
+  statsData.value = await api<ImageRequestStatsResponse>(`/admin/stats?${params.toString()}`)
 }
 
 function dateInput(value: string) {
@@ -382,6 +485,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   if (cacheTimer) clearInterval(cacheTimer)
+  if (addTimer) clearInterval(addTimer)
   setSession(null)
 })
 </script>
@@ -391,7 +495,7 @@ onBeforeUnmount(() => {
     <div class="admin-top">
       <div>
         <h1>{{ t('admin.title') }}</h1>
-        <p>{{ t(tab === 'images' ? 'admin.images.intro' : 'admin.announcements.intro') }}</p>
+        <p>{{ t(tab === 'images' ? 'admin.images.intro' : tab === 'announcements' ? 'admin.announcements.intro' : 'admin.stats.intro') }}</p>
       </div>
       <div v-if="session" class="admin-actions">
         <span class="admin-user"><Database :size="15" aria-hidden="true" />{{ session.username }}</span>
@@ -413,13 +517,62 @@ onBeforeUnmount(() => {
       <nav class="admin-tabs" :aria-label="t('admin.title')">
         <button type="button" :aria-current="tab === 'images' ? 'page' : undefined" @click="changeTab('images')">{{ t('admin.tabs.images') }}</button>
         <button type="button" :aria-current="tab === 'announcements' ? 'page' : undefined" @click="changeTab('announcements')">{{ t('admin.tabs.announcements') }}</button>
+        <button type="button" :aria-current="tab === 'stats' ? 'page' : undefined" @click="changeTab('stats')">{{ t('admin.tabs.stats') }}</button>
       </nav>
 
       <template v-if="tab === 'images'">
         <div class="admin-toolbar">
           <h2>{{ t('admin.images.title') }}</h2>
-          <button type="button" :disabled="busy" @click="run(loadRepositories)"><RefreshCw :size="15" aria-hidden="true" />{{ t('admin.refresh') }}</button>
+          <div class="admin-actions">
+            <button type="button" class="primary" :disabled="busy" @click="openAddImage"><Plus :size="15" aria-hidden="true" />{{ t('admin.images.addImage') }}</button>
+            <button type="button" :disabled="busy" @click="run(loadRepositories)"><RefreshCw :size="15" aria-hidden="true" />{{ t('admin.refresh') }}</button>
+          </div>
         </div>
+
+        <section v-if="addImageOpen" class="admin-section admin-add-image">
+          <div class="admin-toolbar">
+            <h3>{{ t('admin.images.addTitle') }}</h3>
+            <button type="button" :disabled="busy || addRunning" @click="closeAddImage"><X :size="15" aria-hidden="true" />{{ t('admin.close') }}</button>
+          </div>
+          <p class="admin-hint">{{ t('admin.images.addHint') }}</p>
+          <form class="admin-form" @submit.prevent="run(createImage)">
+            <div class="admin-columns">
+              <label>{{ t('admin.images.imageName') }}
+                <input v-model="newImage.name" required maxlength="255" placeholder="library/nginx" :disabled="addRunning" />
+              </label>
+              <label>{{ t('admin.images.imageTag') }}
+                <input v-model="newImage.tag" required maxlength="128" pattern="[A-Za-z0-9_][A-Za-z0-9_.-]*" :disabled="addRunning" />
+              </label>
+            </div>
+            <div class="admin-columns">
+              <label>{{ t('admin.images.category') }}
+                <select v-model="newImage.category" :disabled="addRunning">
+                  <option value="docker">{{ t('images.categories.docker') }}</option>
+                  <option value="k8s">{{ t('images.categories.k8s') }}</option>
+                  <option value="other">{{ t('images.categories.other') }}</option>
+                </select>
+              </label>
+              <label>{{ t('admin.images.website') }}<input v-model="newImage.website" type="url" :disabled="addRunning" /></label>
+            </div>
+            <label>{{ t('admin.images.description') }}<textarea v-model="newImage.description" rows="2" :placeholder="t('admin.images.descriptionHint')" :disabled="addRunning" /></label>
+            <label class="check"><input v-model="newImage.visible" type="checkbox" :disabled="addRunning" />{{ t('admin.images.visible') }}</label>
+            <div class="admin-actions">
+              <button class="primary" :disabled="busy || addRunning || !newImage.name.trim()">
+                <Loader2 v-if="addRunning" :size="15" class="spinning" aria-hidden="true" /><Plus v-else :size="15" aria-hidden="true" />
+                {{ t(addRunning ? 'admin.images.adding' : 'admin.images.addSubmit') }}
+              </button>
+              <button type="button" :disabled="busy || addRunning" @click="closeAddImage">{{ t('admin.cancel') }}</button>
+            </div>
+            <div v-if="newImageJob" class="admin-cache-state" :data-state="newImageJob.state">
+              <div class="admin-cache-line">
+                <strong>{{ t(`admin.images.cacheState.${newImageJob.state}`) }}</strong>
+                <span v-if="newImageJob.state === 'running'">{{ t('admin.images.cacheProgress', { done: formatCacheBytes(newImageJob.doneBytes), total: formatCacheBytes(newImageJob.totalBytes) }) }}</span>
+              </div>
+              <div class="admin-progress"><span :style="{ width: `${addCachePercent}%` }" /></div>
+              <p v-if="newImageJob.error" class="admin-error">{{ newImageJob.error }}</p>
+            </div>
+          </form>
+        </section>
 
         <div class="admin-split">
           <aside class="admin-repo-list" :aria-label="t('admin.images.directory')">
@@ -596,6 +749,52 @@ onBeforeUnmount(() => {
           <p v-if="!articles.length" class="admin-muted">{{ t('admin.announcements.noAnnouncements') }}</p>
         </div>
       </template>
+
+      <template v-if="tab === 'stats'">
+        <div class="admin-toolbar">
+          <h2>{{ t('admin.stats.title') }}</h2>
+          <form class="admin-stats-filters" @submit.prevent="run(loadStats)">
+            <input v-model="statsSearch" type="search" :placeholder="t('admin.stats.search')" :aria-label="t('admin.stats.search')" />
+            <label class="stats-period">
+              <span>{{ t('admin.stats.period') }}</span>
+              <select v-model.number="statsDays" @change="run(loadStats)">
+                <option :value="1">{{ t('admin.stats.days.one') }}</option>
+                <option :value="7">{{ t('admin.stats.days.seven') }}</option>
+                <option :value="30">{{ t('admin.stats.days.thirty') }}</option>
+                <option :value="0">{{ t('admin.stats.days.all') }}</option>
+              </select>
+            </label>
+            <button type="submit" :disabled="busy"><Search :size="15" aria-hidden="true" />{{ t('admin.stats.query') }}</button>
+          </form>
+        </div>
+
+        <template v-if="statsData">
+          <div class="admin-stats-summary">
+            <div><strong>{{ statsData.requests.toLocaleString() }}</strong><span>{{ t('admin.stats.requests') }}</span></div>
+            <div><strong>{{ statsData.repositories.toLocaleString() }}</strong><span>{{ t('admin.stats.repositories') }}</span></div>
+            <div><strong>{{ statsData.references.toLocaleString() }}</strong><span>{{ t('admin.stats.references') }}</span></div>
+          </div>
+          <p class="admin-hint">
+            {{ statsData.from ? t('admin.stats.range', { from: statsData.from, to: statsData.to }) : t('admin.stats.rangeAll') }}
+          </p>
+          <div class="admin-table-wrap">
+            <table>
+              <thead><tr><th>{{ t('admin.stats.repository') }}</th><th>{{ t('admin.stats.reference') }}</th><th>{{ t('admin.stats.count') }}</th><th>{{ t('admin.stats.lastRequested') }}</th></tr></thead>
+              <tbody>
+                <tr v-for="item in statsData.stats" :key="`${item.repository}:${item.reference}`">
+                  <td class="admin-repo-name">{{ item.repository }}</td>
+                  <td class="admin-stat-tag">{{ item.reference }}</td>
+                  <td>{{ item.count.toLocaleString() }}</td>
+                  <td>{{ formatDate(item.lastRequestedAt) }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <p v-if="!statsData.stats.length" class="admin-muted">{{ t('admin.stats.empty') }}</p>
+          </div>
+          <p v-if="statsData.truncated" class="admin-hint">{{ t('admin.stats.truncated') }}</p>
+        </template>
+        <p v-else class="admin-muted">{{ t('admin.loading') }}</p>
+      </template>
     </template>
 
     <dialog ref="confirmDialog" class="admin-confirm" :aria-label="t('admin.confirm')" @close="confirmation = null">
@@ -617,6 +816,16 @@ onBeforeUnmount(() => {
 .admin-toolbar h2 { margin: 0; font-size: 24px; }
 .admin-toolbar h3 { margin: 0; }
 .admin-toolbar > button, .admin-toolbar .admin-actions button { display: inline-flex; align-items: center; gap: 6px; }
+.admin-stats-filters { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.admin-stats-filters input[type='search'] { width: 260px; }
+.admin-stats-filters .stats-period { flex-direction: row; align-items: center; gap: 8px; color: var(--ink-2); font-size: 12px; }
+.admin-stats-filters .stats-period select { width: auto; min-height: 38px; }
+.admin-stats-filters button { display: inline-flex; align-items: center; gap: 6px; }
+.admin-stats-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 8px; }
+.admin-stats-summary > div { display: flex; flex-direction: column; gap: 4px; padding: 18px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.admin-stats-summary strong { color: var(--blue); font-size: 30px; line-height: 1.1; }
+.admin-stats-summary span { color: var(--ink-2); font-size: 12px; }
+.admin-stat-tag { color: var(--ink-2); font: 12px/1.5 ui-monospace, Consolas, monospace; }
 .admin-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .admin-user { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 13px; }
 button { min-height: 38px; padding: 7px 13px; border: 1px solid var(--line); border-radius: 4px; color: var(--ink); background: var(--panel); cursor: pointer; font-size: 14px; }
@@ -657,6 +866,9 @@ textarea { resize: vertical; line-height: 1.7; }
 .admin-repo-header p { margin: 5px 0 0; color: var(--ink-2); font-size: 12px; }
 .admin-section { margin: 26px 0; padding: 22px; border: 1px solid var(--line); border-radius: 6px; }
 .admin-section h3 { margin: 0 0 14px; font-size: 19px; }
+.admin-add-image { margin-top: 0; margin-bottom: 22px; }
+.admin-add-image .admin-toolbar { margin-bottom: 6px; }
+.admin-add-image .admin-form { max-width: none; }
 .admin-tag-list { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 16px; }
 .admin-tag { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); font: 12px/1.5 ui-monospace, Consolas, monospace; }
 .admin-tag > span { padding: 3px 7px; }

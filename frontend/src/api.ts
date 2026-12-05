@@ -87,6 +87,24 @@ export interface CacheJob {
   finishedAt: number
 }
 
+export interface ImageRequestStat {
+  repository: string
+  reference: string
+  count: number
+  lastRequestedAt: string
+}
+
+export interface ImageRequestStatsResponse {
+  stats: ImageRequestStat[]
+  total: number
+  requests: number
+  repositories: number
+  references: number
+  from: string
+  to: string
+  truncated: boolean
+}
+
 export class ApiError extends Error {
   constructor(public code: string, public status: number) {
     super(code)

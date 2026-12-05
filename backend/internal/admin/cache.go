@@ -41,10 +41,20 @@ func (s *Server) startCache(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	id, err := randomToken()
+	job, err := s.enqueueCache(name, tag)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
+	}
+	writeJSON(w, http.StatusAccepted, job)
+}
+
+// enqueueCache registers a cache job and starts fetching the image in the
+// background. It is shared by the cache endpoint and the "add image" endpoint.
+func (s *Server) enqueueCache(name, tag string) (CacheJob, error) {
+	id, err := randomToken()
+	if err != nil {
+		return CacheJob{}, err
 	}
 	job := &CacheJob{
 		ID:        id,
@@ -59,7 +69,7 @@ func (s *Server) startCache(w http.ResponseWriter, r *http.Request) {
 	s.cacheMu.Unlock()
 
 	go s.runCacheJob(id, name, tag)
-	writeJSON(w, http.StatusAccepted, s.cacheSnapshot(id))
+	return s.cacheSnapshot(id), nil
 }
 
 func (s *Server) runCacheJob(id, name, tag string) {
