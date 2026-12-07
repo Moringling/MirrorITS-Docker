@@ -23,8 +23,6 @@ export default {
   category: 'Section',
   count: 'Count',
   share: 'Share',
-  notes: 'Notes',
-  noteBody: 'This page only reflects the availability of public endpoints and catalog reads. It does not include upstream sync jobs, storage capacity or network link status.',
   loadFailed: 'Could not read the image catalog. Please try again later.',
   allOperational: 'All checks are operational',
   degraded: 'Some checks are temporarily unavailable',

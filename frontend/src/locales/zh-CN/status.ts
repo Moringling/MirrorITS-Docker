@@ -23,8 +23,6 @@ export default {
   category: '分区',
   count: '数量',
   share: '占比',
-  notes: '说明',
-  noteBody: '本页仅反映本站公开接口的可用性与镜像目录读取结果，不包含上游同步任务、存储容量或网络链路状态。',
   loadFailed: '暂时无法读取镜像目录，请稍后重试。',
   allOperational: '所有检查项运行正常',
   degraded: '部分检查项暂时不可用',

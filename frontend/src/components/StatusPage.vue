@@ -178,10 +178,5 @@ function refreshAll() {
         </table>
       </section>
     </div>
-
-    <section class="status-section status-notes" aria-labelledby="status-notes">
-      <div class="side-heading status-section-heading"><h2 id="status-notes">{{ t('status.notes') }}</h2></div>
-      <p>{{ t('status.noteBody') }}</p>
-    </section>
   </section>
 </template>
