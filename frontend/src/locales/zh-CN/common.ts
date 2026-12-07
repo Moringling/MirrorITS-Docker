@@ -31,12 +31,8 @@ export default {
     system: '跟随系统',
   },
   menu: '打开导航菜单',
-  close: '关闭',
   copy: '复制',
   copied: '已复制',
-  copyFailed: '复制失败，请手动选择并复制',
-  external: '在新窗口中打开',
-  refresh: '刷新',
 
   footer: '爱特开源软件镜像站（MirrorITS）由中国海洋大学爱特工作室开发部署。',
   studio: '爱特工作室',

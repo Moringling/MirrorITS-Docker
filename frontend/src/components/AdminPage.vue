@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  Database, FileText, Loader2, LogOut, Plus, RefreshCw,
+  FileText, Loader2, LogOut, Plus, RefreshCw,
   Save, Search, Trash2, Upload, X,
 } from 'lucide-vue-next'
 import {
@@ -203,10 +203,6 @@ async function saveMetadata() {
   const row = repositories.value.find(item => item.name === detail.value?.name)
   if (row) row.metadata = saved
   notice.value = t('admin.saved')
-}
-
-function copyTagLabel(tag: string) {
-  return tag
 }
 
 async function createTag() {
@@ -533,7 +529,7 @@ onBeforeUnmount(() => {
         <p>{{ t(tab === 'images' ? 'admin.images.intro' : tab === 'announcements' ? 'admin.announcements.intro' : tab === 'help' ? 'admin.help.intro' : tab === 'stats' ? 'admin.stats.intro' : 'admin.audit.intro') }}</p>
       </div>
       <div v-if="session" class="admin-actions">
-        <span class="admin-user"><Database :size="15" aria-hidden="true" />{{ session.username }}</span>
+        <span class="admin-user">{{ session.username }}</span>
         <button type="button" @click="run(logout)"><LogOut :size="15" aria-hidden="true" />{{ t('admin.logout') }}</button>
       </div>
     </div>
@@ -669,7 +665,7 @@ onBeforeUnmount(() => {
               <p class="admin-hint">{{ t('admin.images.tagHint') }}</p>
               <div v-if="detail.tags.length" class="admin-tag-list">
                 <span v-for="tag in detail.tags" :key="tag" class="admin-tag">
-                  <span>{{ copyTagLabel(tag) }}</span>
+                  <span>{{ tag }}</span>
                   <button type="button" :title="t('admin.images.delete')" :disabled="busy" @click="deleteTag(tag)"><X :size="13" aria-hidden="true" /></button>
                 </span>
               </div>
@@ -726,10 +722,7 @@ onBeforeUnmount(() => {
             </section>
           </section>
 
-          <div v-else class="admin-placeholder">
-            <Database :size="28" aria-hidden="true" />
-            <p>{{ t('admin.images.select') }}</p>
-          </div>
+          <p v-else class="admin-muted">{{ t('admin.images.select') }}</p>
         </div>
       </template>
 
@@ -792,7 +785,6 @@ onBeforeUnmount(() => {
           <h2>{{ t('admin.help.title') }}</h2>
           <a class="admin-public-link" href="/help/" target="_blank" rel="noopener noreferrer">{{ t('admin.help.view') }}</a>
         </div>
-        <p class="admin-hint">{{ t('admin.help.intro') }}</p>
         <form class="admin-editor admin-form" @submit.prevent="run(saveHelp)">
           <div class="article-view-switch">
             <button type="button" :aria-pressed="helpView === 'write'" @click="helpView = 'write'">{{ t('admin.help.content') }}</button>
@@ -996,8 +988,6 @@ textarea { resize: vertical; line-height: 1.7; }
 .admin-file-list a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .admin-file-list small { margin-left: auto; color: var(--ink-2); font-size: 11px; white-space: nowrap; }
 .admin-file-list button { min-height: 30px; padding: 3px 7px; }
-.admin-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 260px; border: 1px dashed var(--line); color: var(--ink-2); }
-.admin-placeholder p { margin: 10px 0 0; }
 .admin-editor { margin: 20px 0; padding: 22px; border: 1px solid var(--line); border-radius: 6px; }
 .admin-editor .admin-toolbar { margin-bottom: 4px; }
 .admin-editor .admin-toolbar button { display: inline-flex; align-items: center; gap: 4px; }

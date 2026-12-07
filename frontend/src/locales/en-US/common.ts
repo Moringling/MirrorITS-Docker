@@ -31,12 +31,8 @@ export default {
     system: 'System',
   },
   menu: 'Open navigation menu',
-  close: 'Close',
   copy: 'Copy',
   copied: 'Copied',
-  copyFailed: 'Unable to copy. Please select and copy manually.',
-  external: 'Open in a new window',
-  refresh: 'Refresh',
 
   footer: 'MirrorITS is developed and hosted by ITStudio at Ocean University of China.',
   studio: 'IT Studio',

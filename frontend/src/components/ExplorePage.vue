@@ -202,7 +202,6 @@ defineExpose({ focusSearch })
           <div class="section-heading explore-heading">
             <div>
               <h1>{{ t('images.title') }}</h1>
-              <p class="section-subtitle">{{ t('images.intro') }}</p>
             </div>
             <button class="refresh-button" type="button" :disabled="refreshing" @click="refresh">
               <RefreshCw :size="15" :class="{ spinning: refreshing }" aria-hidden="true" />
@@ -358,7 +357,6 @@ defineExpose({ focusSearch })
             </div>
             <p v-else class="group-empty">{{ t('images.empty') }}</p>
           </section>
-          <p class="catalog-legend">{{ t('images.legend') }}</p>
         </div>
 
         <div v-if="showEmpty" class="empty-state">
