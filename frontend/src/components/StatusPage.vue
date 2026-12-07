@@ -169,7 +169,7 @@ function refreshAll() {
               <td class="status-number">{{ row.count }}</td>
               <td>
                 <div class="share-bar" :aria-label="`${t(`images.categories.${row.category}`)}: ${n(row.share, 'percent')}`">
-                  <span :style="{ width: `${row.share * 100}%` }" />
+                  <span class="share-track"><span :style="{ width: `${row.share * 100}%` }" /></span>
                   <em>{{ n(row.share, 'percent') }}</em>
                 </div>
               </td>

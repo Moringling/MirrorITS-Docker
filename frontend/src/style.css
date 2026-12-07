@@ -420,8 +420,9 @@ h2 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.04em; }
 .service-name { display: flex; align-items: center; gap: 7px; color: var(--ink); font-size: 13px; font-weight: 600; }
 .service-name svg { flex-shrink: 0; color: var(--blue); }
 .status-number { color: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.share-bar { display: flex; align-items: center; gap: 8px; min-height: 18px; }
-.share-bar > span { flex-shrink: 0; height: 8px; min-width: 0; border-radius: 999px; background: var(--blue); transition: width .3s; }
+.share-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 18px; }
+.share-track { height: 8px; overflow: hidden; border-radius: 999px; background: var(--line); }
+.share-track > span { display: block; height: 100%; border-radius: inherit; background: var(--blue); transition: width .3s; }
 .share-bar em { color: var(--ink-2); font-size: 11px; font-style: normal; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .status-alert { margin: 12px 0 0; color: var(--red); font-size: 12px; }
 
