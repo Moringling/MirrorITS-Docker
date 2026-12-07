@@ -81,10 +81,10 @@ const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value))
 
 function message(value: unknown) {
   if (value instanceof ApiError) {
-    if (value.status === 401) return t('admin.unauthorized')
-    if (value.status === 403) return t('admin.unauthorized')
     if (value.code === 'NETWORK_ERROR') return t('admin.networkError')
     if (value.code === 'invalid credentials') return t('admin.loginFailed')
+    if (value.status === 401) return t('admin.unauthorized')
+    if (value.status === 403) return t('admin.unauthorized')
     const errors: Record<string, string> = {
       'title is required': t('admin.errors.titleRequired'),
       'published announcements need a body': t('admin.errors.bodyRequired'),
