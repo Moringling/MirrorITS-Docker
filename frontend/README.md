@@ -9,7 +9,7 @@ MirrorITS Docker 镜像站前端，使用 Vue 3、TypeScript 和 Vite 构建，�
 - 标签与拉取命令：展开仓库标签，点击标签或按钮即可复制 `docker pull` 命令。
 - 站点状态：检查管理 API 与镜像目录的可用性，并展示镜像分区统计。
 - 站点公告：从后端 `/api/v1/announcements` 读取已发布公告并渲染 Markdown。
-- 管理后台：`/admin`，支持登录、镜像信息/README/补充文件管理、标签与缓存操作、镜像删除、公告发布与修改。
+- 管理后台：`/admin`，支持登录、镜像信息/README/补充文件管理、标签与缓存操作、镜像删除、公告发布与修改、请求统计和操作记录。
 - 深色/浅色主题和中英文界面。
 
 ## 本地开发
@@ -105,6 +105,8 @@ go run ./cmd/server -init-admin admin
 - 删除整个镜像缓存、元数据和补充文件。
 - 上传、下载和删除补充文件。
 - 新建、编辑、置顶、发布、转为草稿和删除站点公告。
+- 查看镜像/标签请求统计。
+- 查看登录、公告、镜像、标签、缓存和补充文件等操作记录，支持分页。
 
 补充文件默认保存在数据库文件同级的 `uploads/` 目录，可通过 `UPLOAD_DIR` 覆盖；迁移目录默认是 `../migrations`，可通过 `MIGRATIONS_DIR` 覆盖。管理 API 默认监听 `:8080`，Registry 默认地址为 `http://127.0.0.1:5000`，可分别通过 `ADMIN_ADDR`、`REGISTRY_URL` 覆盖。管理接口使用 HttpOnly 会话 Cookie 和 `X-CSRF-Token` 校验写请求；部署在 HTTPS 反向代理后请保留 `X-Forwarded-Proto` 头。
 
@@ -116,6 +118,8 @@ go run ./cmd/server -init-admin admin
 - 公告读取逻辑：`backend/internal/store/store.go` 的 `ListPublishedAnnouncements`。
 - 公开接口：`GET /api/v1/announcements`；管理接口：`/api/v1/admin/announcements`。
 - 镜像元数据与补充文件：`migrations/0003_admin.sql`。
+- 镜像请求统计：`migrations/0004_image_request_stats.sql`。
+- 操作记录：`migrations/0005_audit.sql`，公开管理接口为 `GET /api/v1/admin/audit?page=1`。
 - 镜像分区规则、常见镜像描述：`src/images.ts`。
 - 默认镜像拉取地址：`.env` 中的 `VITE_REGISTRY_HOST`，或直接修改 `src/api.ts` 中的默认值。
 

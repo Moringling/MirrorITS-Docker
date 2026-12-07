@@ -46,6 +46,7 @@ func (s *Server) startCache(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.audit(r, "cache_start", name+":"+tag, "submitted")
 	writeJSON(w, http.StatusAccepted, job)
 }
 

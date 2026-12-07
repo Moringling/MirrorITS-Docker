@@ -186,6 +186,7 @@ func (s *Server) adminUpdateRepository(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.audit(r, "repository_update", name, "success")
 	writeJSON(w, http.StatusOK, saved)
 }
 
@@ -267,6 +268,7 @@ func (s *Server) createRepository(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.audit(r, "repository_create", name, "submitted")
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"name":     name,
 		"tag":      tag,
@@ -312,6 +314,7 @@ func (s *Server) adminCreateTag(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, err)
 		return
 	}
+	s.audit(r, "tag_create", name+":"+target, "success")
 	tags, err := s.reg.ListTags(r.Context(), name)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err)
@@ -340,6 +343,7 @@ func (s *Server) adminDeleteTag(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, err)
 		return
 	}
+	s.audit(r, "tag_delete", name+":"+tag, "success")
 	writeJSON(w, http.StatusOK, map[string]any{"name": name, "tag": tag, "digest": digest})
 }
 
@@ -417,6 +421,7 @@ func (s *Server) adminUploadFile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.audit(r, "file_upload", name+"/"+originalName, "success")
 	writeJSON(w, http.StatusCreated, item)
 }
 
@@ -441,6 +446,7 @@ func (s *Server) adminDeleteFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = os.Remove(filepath.Join(s.uploadDir, filepath.FromSlash(name), filepath.Base(item.Filename)))
+	s.audit(r, "file_delete", name+"/"+item.OriginalName, "success")
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": item.ID})
 }
 

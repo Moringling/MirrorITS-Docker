@@ -105,6 +105,23 @@ export interface ImageRequestStatsResponse {
   truncated: boolean
 }
 
+export interface AuditEntry {
+  id: number
+  username: string
+  action: string
+  target: string
+  result: string
+  created: number
+}
+
+export interface AuditPage {
+  items: AuditEntry[]
+  page: number
+  pageSize: number
+  total: number
+  totalPages: number
+}
+
 export class ApiError extends Error {
   constructor(public code: string, public status: number) {
     super(code)

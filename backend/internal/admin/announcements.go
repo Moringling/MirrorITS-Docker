@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -43,6 +44,7 @@ func (s *Server) createAnnouncement(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.audit(r, "announcement_create", fmt.Sprintf("announcement/%d", item.ID), "success")
 	writeJSON(w, http.StatusCreated, item)
 }
 
@@ -69,6 +71,7 @@ func (s *Server) updateAnnouncement(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.audit(r, "announcement_update", fmt.Sprintf("announcement/%d", item.ID), "success")
 	writeJSON(w, http.StatusOK, item)
 }
 
@@ -87,6 +90,7 @@ func (s *Server) deleteAnnouncement(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.audit(r, "announcement_delete", fmt.Sprintf("announcement/%d", id), "success")
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
 }
 

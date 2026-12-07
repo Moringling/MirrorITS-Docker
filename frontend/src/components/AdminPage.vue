@@ -8,14 +8,14 @@ import {
 import {
   api, ApiError, jsonBody, repositoryPath, setSession,
   type AdminRepositoryDetail, type AdminRepositorySummary, type AdminSession,
-  type Announcement, type CacheJob, type ImageRequestStatsResponse,
+  type Announcement, type AuditPage, type CacheJob, type ImageRequestStatsResponse,
   type RepositoryFile, type RepositoryMetadata,
 } from '../api'
 import MarkdownContent from './MarkdownContent.vue'
 
-type AdminTab = 'images' | 'announcements' | 'stats'
+type AdminTab = 'images' | 'announcements' | 'stats' | 'audit'
 
-const { t, d } = useI18n()
+const { t, d, te } = useI18n()
 const session = ref<AdminSession | null>(null)
 const checking = ref(true)
 const busy = ref(false)
@@ -45,6 +45,7 @@ const newImageName = ref('')
 const statsData = ref<ImageRequestStatsResponse | null>(null)
 const statsDays = ref(7)
 const statsSearch = ref('')
+const audit = ref<AuditPage>({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 1 })
 
 const articles = ref<Announcement[]>([])
 const articleEditor = ref<Announcement | null>(null)
@@ -147,7 +148,8 @@ function changeTab(value: AdminTab) {
 async function loadTab(value: AdminTab) {
   if (value === 'images') await loadRepositories()
   else if (value === 'announcements') await loadArticles()
-  else await loadStats()
+  else if (value === 'stats') await loadStats()
+  else await loadAudit()
 }
 
 async function loadRepositories() {
@@ -390,6 +392,20 @@ async function loadStats() {
   statsData.value = await api<ImageRequestStatsResponse>(`/admin/stats?${params.toString()}`)
 }
 
+async function loadAudit(page = 1) {
+  audit.value = await api<AuditPage>(`/admin/audit?page=${page}`)
+}
+
+function auditLabel(group: 'actions' | 'results', value: string) {
+  const key = `admin.audit.${group}.${value}`
+  return te(key) ? t(key) : value
+}
+
+function formatTimestamp(value: number) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? String(value) : d(date, 'timestamp')
+}
+
 function dateInput(value: string) {
   if (!value) return ''
   const date = new Date(value)
@@ -495,7 +511,7 @@ onBeforeUnmount(() => {
     <div class="admin-top">
       <div>
         <h1>{{ t('admin.title') }}</h1>
-        <p>{{ t(tab === 'images' ? 'admin.images.intro' : tab === 'announcements' ? 'admin.announcements.intro' : 'admin.stats.intro') }}</p>
+        <p>{{ t(tab === 'images' ? 'admin.images.intro' : tab === 'announcements' ? 'admin.announcements.intro' : tab === 'stats' ? 'admin.stats.intro' : 'admin.audit.intro') }}</p>
       </div>
       <div v-if="session" class="admin-actions">
         <span class="admin-user"><Database :size="15" aria-hidden="true" />{{ session.username }}</span>
@@ -518,6 +534,7 @@ onBeforeUnmount(() => {
         <button type="button" :aria-current="tab === 'images' ? 'page' : undefined" @click="changeTab('images')">{{ t('admin.tabs.images') }}</button>
         <button type="button" :aria-current="tab === 'announcements' ? 'page' : undefined" @click="changeTab('announcements')">{{ t('admin.tabs.announcements') }}</button>
         <button type="button" :aria-current="tab === 'stats' ? 'page' : undefined" @click="changeTab('stats')">{{ t('admin.tabs.stats') }}</button>
+        <button type="button" :aria-current="tab === 'audit' ? 'page' : undefined" @click="changeTab('audit')">{{ t('admin.tabs.audit') }}</button>
       </nav>
 
       <template v-if="tab === 'images'">
@@ -795,6 +812,38 @@ onBeforeUnmount(() => {
         </template>
         <p v-else class="admin-muted">{{ t('admin.loading') }}</p>
       </template>
+
+      <template v-if="tab === 'audit'">
+        <div class="admin-toolbar">
+          <h2>{{ t('admin.audit.title') }}</h2>
+          <div class="admin-actions">
+            <span class="admin-muted">{{ t('admin.audit.total', { total: audit.total.toLocaleString() }) }}</span>
+            <button type="button" :disabled="busy" @click="run(() => loadAudit(audit.page))"><RefreshCw :size="15" aria-hidden="true" />{{ t('admin.refresh') }}</button>
+          </div>
+        </div>
+        <div class="admin-table-wrap">
+          <table id="admin-audit-table" :aria-label="t('admin.audit.title')">
+            <thead><tr><th>{{ t('admin.audit.time') }}</th><th>{{ t('admin.audit.actor') }}</th><th>{{ t('admin.audit.action') }}</th><th>{{ t('admin.audit.target') }}</th><th>{{ t('admin.audit.result') }}</th></tr></thead>
+            <tbody>
+              <tr v-for="entry in audit.items" :key="entry.id">
+                <td>{{ formatTimestamp(entry.created) }}</td>
+                <td>{{ entry.username }}</td>
+                <td><span class="admin-audit-action">{{ auditLabel('actions', entry.action) }}</span></td>
+                <td class="admin-audit-target">{{ entry.target || t('admin.empty') }}</td>
+                <td><span class="admin-audit-result" :data-result="entry.result">{{ auditLabel('results', entry.result) }}</span></td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-if="!audit.items.length" class="admin-muted">{{ t('admin.audit.empty') }}</p>
+        </div>
+        <nav v-if="audit.totalPages > 1" class="admin-pagination" :aria-label="t('admin.audit.pagination')">
+          <span>{{ t('admin.audit.pagePosition', { page: audit.page, pages: audit.totalPages }) }}</span>
+          <div class="admin-page-controls">
+            <button type="button" :disabled="busy || audit.page <= 1" aria-controls="admin-audit-table" @click="run(() => loadAudit(audit.page - 1))">{{ t('admin.audit.previousPage') }}</button>
+            <button type="button" :disabled="busy || audit.page >= audit.totalPages" aria-controls="admin-audit-table" @click="run(() => loadAudit(audit.page + 1))">{{ t('admin.audit.nextPage') }}</button>
+          </div>
+        </nav>
+      </template>
     </template>
 
     <dialog ref="confirmDialog" class="admin-confirm" :aria-label="t('admin.confirm')" @close="confirmation = null">
@@ -826,6 +875,15 @@ onBeforeUnmount(() => {
 .admin-stats-summary strong { color: var(--blue); font-size: 30px; line-height: 1.1; }
 .admin-stats-summary span { color: var(--ink-2); font-size: 12px; }
 .admin-stat-tag { color: var(--ink-2); font: 12px/1.5 ui-monospace, Consolas, monospace; }
+.admin-pagination { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: 18px; color: var(--ink-2); font-size: 13px; }
+.admin-page-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.admin-page-controls button { min-height: 34px; padding: 5px 11px; }
+.admin-audit-action { color: var(--ink); font-size: 13px; }
+.admin-audit-target { color: var(--ink-2); font: 12px/1.5 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.admin-audit-result { display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink-2); font-size: 11px; line-height: 1.6; white-space: nowrap; }
+.admin-audit-result[data-result='success'] { border-color: color-mix(in srgb, var(--green) 30%, var(--line)); background: color-mix(in srgb, var(--green) 9%, transparent); color: var(--green); }
+.admin-audit-result[data-result='denied'], .admin-audit-result[data-result='failed'] { border-color: color-mix(in srgb, var(--red) 30%, var(--line)); background: var(--red-soft); color: var(--red); }
+.admin-audit-result[data-result='submitted'] { border-color: color-mix(in srgb, var(--blue) 30%, var(--line)); background: var(--blue-soft); color: var(--blue); }
 .admin-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .admin-user { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 13px; }
 button { min-height: 38px; padding: 7px 13px; border: 1px solid var(--line); border-radius: 4px; color: var(--ink); background: var(--panel); cursor: pointer; font-size: 14px; }
@@ -932,5 +990,8 @@ thead th { color: var(--ink-2); font-size: 12px; font-weight: 700; white-space: 
   .article-workspace[data-view='preview'] .article-source { display: none; }
   .admin-file-list li { flex-wrap: wrap; }
   .admin-file-list small { margin-left: 0; }
+  .admin-pagination { align-items: flex-start; }
+  .admin-page-controls { width: 100%; justify-content: space-between; }
+  .admin-page-controls button { min-height: 42px; }
 }
 </style>

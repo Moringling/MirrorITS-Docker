@@ -67,6 +67,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/admin/cache/{name...}", s.withAdmin(s.startCache))
 	mux.HandleFunc("GET /api/v1/admin/cache-jobs/{id}", s.withAuth(s.cacheJob))
 	mux.HandleFunc("GET /api/v1/admin/stats", s.withAuth(s.adminStats))
+	mux.HandleFunc("GET /api/v1/admin/audit", s.withAuth(s.adminAudit))
 	return mux
 }
 
@@ -183,6 +184,7 @@ func (s *Server) deleteRepository(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = os.RemoveAll(filepath.Join(s.uploadDir, filepath.FromSlash(name)))
+	s.audit(r, "repository_delete", name, "success")
 	writeJSON(w, http.StatusOK, map[string]any{"evicted": name})
 }
 

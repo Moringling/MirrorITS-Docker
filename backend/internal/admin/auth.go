@@ -107,6 +107,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	user, err := store.GetUserByUsername(r.Context(), s.db, input.Username)
 	if err != nil {
 		if err == sql.ErrNoRows {
+			s.auditAs(input.Username, "login", "", "denied")
 			writeError(w, http.StatusUnauthorized, errors.New("invalid credentials"))
 			return
 		}
@@ -114,6 +115,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(input.Password)) != nil {
+		s.auditAs(input.Username, "login", "", "denied")
 		writeError(w, http.StatusUnauthorized, errors.New("invalid credentials"))
 		return
 	}
@@ -129,11 +131,15 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	s.sessions.add(token, sessionEntry{Username: user.Username, CSRF: csrf, Expires: time.Now().Add(sessionTTL)})
 	s.setSessionCookie(w, r, token)
+	s.auditAs(user.Username, "login", "", "success")
 	writeJSON(w, http.StatusOK, SessionInfo{Username: user.Username, CSRF: csrf})
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	if cookie, err := r.Cookie(sessionCookieName); err == nil {
+		if entry, ok := s.sessions.get(cookie.Value); ok {
+			s.auditAs(entry.Username, "logout", "", "success")
+		}
 		s.sessions.remove(cookie.Value)
 	}
 	s.clearSessionCookie(w, r)
