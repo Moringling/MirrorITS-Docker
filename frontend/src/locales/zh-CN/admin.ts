@@ -34,6 +34,7 @@ export default {
   tabs: {
     images: '镜像管理',
     announcements: '公告管理',
+    help: '使用帮助',
     stats: '请求统计',
     audit: '操作记录',
   },
@@ -117,6 +118,16 @@ export default {
     rangeAll: '全部时间',
     truncated: '结果较多，仅显示请求次数最高的 2000 条。',
   },
+  help: {
+    title: '使用帮助',
+    intro: '编辑前台“使用帮助”页面的内容，支持 Markdown。内容为空时页面显示暂无内容。',
+    content: '页面内容（Markdown）',
+    preview: '预览',
+    previewEmpty: '暂无内容。',
+    save: '保存使用帮助',
+    view: '查看前台页面',
+    updatedAt: '更新于 {time}',
+  },
   audit: {
     title: '操作记录',
     intro: '查看后台登录、内容编辑与镜像操作记录。',
@@ -137,6 +148,7 @@ export default {
       announcement_create: '新建公告',
       announcement_update: '更新公告',
       announcement_delete: '删除公告',
+      page_update: '更新使用帮助',
       repository_create: '添加镜像',
       repository_update: '更新镜像信息',
       repository_delete: '删除镜像',

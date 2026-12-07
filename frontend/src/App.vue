@@ -8,6 +8,7 @@ import LanguagePicker from './components/LanguagePicker.vue'
 import ExplorePage from './components/ExplorePage.vue'
 import StatusPage from './components/StatusPage.vue'
 import AnnouncementsPage from './components/AnnouncementsPage.vue'
+import HelpPage from './components/HelpPage.vue'
 import AdminPage from './components/AdminPage.vue'
 import { readPreference, savePreference, type Locale } from './locales'
 
@@ -15,8 +16,9 @@ const { t, locale } = useI18n()
 const pathname = window.location.pathname.replace(/\/+$/, '') || '/'
 const isStatusPage = pathname === '/status'
 const isAnnouncementsPage = pathname === '/announcements'
+const isHelpPage = pathname === '/help'
 const isAdminPage = pathname === '/admin' || pathname.startsWith('/admin/')
-const isExplorePage = !isStatusPage && !isAnnouncementsPage && !isAdminPage
+const isExplorePage = !isStatusPage && !isAnnouncementsPage && !isHelpPage && !isAdminPage
 
 type Theme = 'light' | 'dark' | 'system'
 const storedTheme = readPreference('mirrorits.theme')
@@ -36,13 +38,14 @@ const navigation = [
   { key: 'explore', href: '/', active: isExplorePage, external: false, cta: false },
   { key: 'status', href: '/status', active: isStatusPage, external: false, cta: false },
   { key: 'announcements', href: '/announcements', active: isAnnouncementsPage, external: false, cta: false },
+  { key: 'help', href: '/help/', active: isHelpPage, external: false, cta: false },
   { key: 'clubNews', href: 'https://www.itouc.cn/news/', active: false, external: true, cta: false },
   { key: 'feedback', href: 'https://git.itouc.cn/ITStudio_OUC/MirrorITS-Docker/issues', active: false, external: true, cta: false },
   { key: 'mainSite', href: 'https://mirrors.app.itstudio.club/', active: false, external: true, cta: true },
 ]
 
 function pageTitle() {
-  const section = isAdminPage ? t('admin.title') : isStatusPage ? t('status.title') : isAnnouncementsPage ? t('announcements.title') : t('images.title')
+  const section = isAdminPage ? t('admin.title') : isStatusPage ? t('status.title') : isAnnouncementsPage ? t('announcements.title') : isHelpPage ? t('help.title') : t('images.title')
   return `${section} · ${t('common.brand')} ${t('common.product')}`
 }
 
@@ -92,7 +95,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <a class="skip-link" :href="isAdminPage ? '#administration' : isStatusPage ? '#site-status' : isAnnouncementsPage ? '#announcements' : '#mirrors'">{{ t(isAdminPage ? 'common.skipAdmin' : isStatusPage ? 'common.skipStatus' : isAnnouncementsPage ? 'common.skipAnnouncements' : 'common.skip') }}</a>
+  <a class="skip-link" :href="isAdminPage ? '#administration' : isStatusPage ? '#site-status' : isAnnouncementsPage ? '#announcements' : isHelpPage ? '#help' : '#mirrors'">{{ t(isAdminPage ? 'common.skipAdmin' : isStatusPage ? 'common.skipStatus' : isAnnouncementsPage ? 'common.skipAnnouncements' : isHelpPage ? 'common.skipHelp' : 'common.skip') }}</a>
 
   <header class="site-header">
     <a href="/" class="brand" :aria-label="t('common.siteName')">
@@ -151,6 +154,7 @@ onBeforeUnmount(() => {
     <AdminPage v-if="isAdminPage" />
     <StatusPage v-else-if="isStatusPage" />
     <AnnouncementsPage v-else-if="isAnnouncementsPage" />
+    <HelpPage v-else-if="isHelpPage" />
     <ExplorePage v-else ref="explorePage" />
   </main>
 

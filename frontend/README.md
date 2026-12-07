@@ -9,7 +9,7 @@
 - 标签与拉取命令：展开仓库标签，点击标签或按钮即可复制 `docker pull` 命令。
 - 站点状态：检查管理 API 与镜像目录的可用性，并展示镜像分区统计。
 - 站点公告：从后端 `/api/v1/announcements` 读取已发布公告并渲染 Markdown。
-- 管理后台：`/admin`，支持登录、镜像信息/README/补充文件管理、标签与缓存操作、镜像删除、公告发布与修改、请求统计和操作记录。
+- 管理后台：`/admin`，支持登录、镜像信息/README/补充文件管理、标签与缓存操作、镜像删除、公告发布与修改、使用帮助页面编辑、请求统计和操作记录。
 - 深色/浅色主题和中英文界面。
 
 ## 本地开发
@@ -47,7 +47,7 @@ npm run build
 
 1. 提供 `dist/` 下的静态文件；
 2. 将 `/api/` 反向代理到 Go 管理 API；
-3. 将 `/status`、`/announcements`、`/admin` 等前端路由回退到 `index.html`；
+3. 将 `/status`、`/announcements`、`/help/`、`/admin` 等前端路由回退到 `index.html`；
 4. 如需直接在本域名拉取镜像，将 `/v2/` 反向代理到 Registry（默认 `127.0.0.1:5000`）；
 5. `/api/` 需要允许补充文件上传，示例中设置了 200 MB 请求体上限。
 
@@ -105,6 +105,7 @@ go run ./cmd/server -init-admin admin
 - 删除整个镜像缓存、元数据和补充文件。
 - 上传、下载和删除补充文件。
 - 新建、编辑、置顶、发布、转为草稿和删除站点公告。
+- 编辑前台“使用帮助”页面内容，支持 Markdown；默认内容为空。
 - 查看镜像/标签请求统计。
 - 查看登录、公告、镜像、标签、缓存和补充文件等操作记录，支持分页。
 
@@ -120,6 +121,7 @@ go run ./cmd/server -init-admin admin
 - 镜像元数据与补充文件：`migrations/0003_admin.sql`。
 - 镜像请求统计：`migrations/0004_image_request_stats.sql`。
 - 操作记录：`migrations/0005_audit.sql`，公开管理接口为 `GET /api/v1/admin/audit?page=1`。
+- 使用帮助页面：`migrations/0006_site_pages.sql`；公开接口为 `GET /api/v1/pages/help`，管理接口为 `GET/PUT /api/v1/admin/pages/help`。
 - 镜像分区规则、常见镜像描述：`src/images.ts`。
 - 默认镜像拉取地址：`.env` 中的 `VITE_REGISTRY_HOST`，或直接修改 `src/api.ts` 中的默认值。
 

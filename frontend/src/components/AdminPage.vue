@@ -9,11 +9,11 @@ import {
   api, ApiError, jsonBody, repositoryPath, setSession,
   type AdminRepositoryDetail, type AdminRepositorySummary, type AdminSession,
   type Announcement, type AuditPage, type CacheJob, type ImageRequestStatsResponse,
-  type RepositoryFile, type RepositoryMetadata,
+  type RepositoryFile, type RepositoryMetadata, type SitePage,
 } from '../api'
 import MarkdownContent from './MarkdownContent.vue'
 
-type AdminTab = 'images' | 'announcements' | 'stats' | 'audit'
+type AdminTab = 'images' | 'announcements' | 'help' | 'stats' | 'audit'
 
 const { t, d, te } = useI18n()
 const session = ref<AdminSession | null>(null)
@@ -46,6 +46,9 @@ const statsData = ref<ImageRequestStatsResponse | null>(null)
 const statsDays = ref(7)
 const statsSearch = ref('')
 const audit = ref<AuditPage>({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 1 })
+const helpContent = ref('')
+const helpUpdatedAt = ref('')
+const helpView = ref<'write' | 'preview'>('write')
 
 const articles = ref<Announcement[]>([])
 const articleEditor = ref<Announcement | null>(null)
@@ -148,6 +151,7 @@ function changeTab(value: AdminTab) {
 async function loadTab(value: AdminTab) {
   if (value === 'images') await loadRepositories()
   else if (value === 'announcements') await loadArticles()
+  else if (value === 'help') await loadHelp()
   else if (value === 'stats') await loadStats()
   else await loadAudit()
 }
@@ -396,6 +400,21 @@ async function loadAudit(page = 1) {
   audit.value = await api<AuditPage>(`/admin/audit?page=${page}`)
 }
 
+async function loadHelp() {
+  const page = await api<SitePage>('/admin/pages/help')
+  helpContent.value = page.content
+  helpUpdatedAt.value = page.updatedAt
+}
+
+async function saveHelp() {
+  const page = await api<SitePage>('/admin/pages/help', {
+    method: 'PUT',
+    body: jsonBody({ content: helpContent.value }),
+  })
+  helpUpdatedAt.value = page.updatedAt
+  notice.value = t('admin.saved')
+}
+
 function auditLabel(group: 'actions' | 'results', value: string) {
   const key = `admin.audit.${group}.${value}`
   return te(key) ? t(key) : value
@@ -511,7 +530,7 @@ onBeforeUnmount(() => {
     <div class="admin-top">
       <div>
         <h1>{{ t('admin.title') }}</h1>
-        <p>{{ t(tab === 'images' ? 'admin.images.intro' : tab === 'announcements' ? 'admin.announcements.intro' : tab === 'stats' ? 'admin.stats.intro' : 'admin.audit.intro') }}</p>
+        <p>{{ t(tab === 'images' ? 'admin.images.intro' : tab === 'announcements' ? 'admin.announcements.intro' : tab === 'help' ? 'admin.help.intro' : tab === 'stats' ? 'admin.stats.intro' : 'admin.audit.intro') }}</p>
       </div>
       <div v-if="session" class="admin-actions">
         <span class="admin-user"><Database :size="15" aria-hidden="true" />{{ session.username }}</span>
@@ -533,6 +552,7 @@ onBeforeUnmount(() => {
       <nav class="admin-tabs" :aria-label="t('admin.title')">
         <button type="button" :aria-current="tab === 'images' ? 'page' : undefined" @click="changeTab('images')">{{ t('admin.tabs.images') }}</button>
         <button type="button" :aria-current="tab === 'announcements' ? 'page' : undefined" @click="changeTab('announcements')">{{ t('admin.tabs.announcements') }}</button>
+        <button type="button" :aria-current="tab === 'help' ? 'page' : undefined" @click="changeTab('help')">{{ t('admin.tabs.help') }}</button>
         <button type="button" :aria-current="tab === 'stats' ? 'page' : undefined" @click="changeTab('stats')">{{ t('admin.tabs.stats') }}</button>
         <button type="button" :aria-current="tab === 'audit' ? 'page' : undefined" @click="changeTab('audit')">{{ t('admin.tabs.audit') }}</button>
       </nav>
@@ -765,6 +785,32 @@ onBeforeUnmount(() => {
           </table>
           <p v-if="!articles.length" class="admin-muted">{{ t('admin.announcements.noAnnouncements') }}</p>
         </div>
+      </template>
+
+      <template v-if="tab === 'help'">
+        <div class="admin-toolbar">
+          <h2>{{ t('admin.help.title') }}</h2>
+          <a class="admin-public-link" href="/help/" target="_blank" rel="noopener noreferrer">{{ t('admin.help.view') }}</a>
+        </div>
+        <p class="admin-hint">{{ t('admin.help.intro') }}</p>
+        <form class="admin-editor admin-form" @submit.prevent="run(saveHelp)">
+          <div class="article-view-switch">
+            <button type="button" :aria-pressed="helpView === 'write'" @click="helpView = 'write'">{{ t('admin.help.content') }}</button>
+            <button type="button" :aria-pressed="helpView === 'preview'" @click="helpView = 'preview'">{{ t('admin.help.preview') }}</button>
+          </div>
+          <div class="article-workspace" :data-view="helpView">
+            <label class="article-source">{{ t('admin.help.content') }}<textarea v-model="helpContent" rows="18" spellcheck="false" /></label>
+            <section class="article-preview">
+              <h4>{{ t('admin.help.preview') }}</h4>
+              <MarkdownContent v-if="helpContent" :source="helpContent" />
+              <p v-else class="admin-muted">{{ t('admin.help.previewEmpty') }}</p>
+            </section>
+          </div>
+          <div class="admin-actions">
+            <button type="submit" class="primary" :disabled="busy">{{ t('admin.help.save') }}</button>
+            <span v-if="helpUpdatedAt" class="admin-muted">{{ t('admin.help.updatedAt', { time: formatDate(helpUpdatedAt) }) }}</span>
+          </div>
+        </form>
       </template>
 
       <template v-if="tab === 'stats'">

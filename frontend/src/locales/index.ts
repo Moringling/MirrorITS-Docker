@@ -3,18 +3,20 @@ import commonZh from './zh-CN/common'
 import imagesZh from './zh-CN/images'
 import statusZh from './zh-CN/status'
 import announcementsZh from './zh-CN/announcements'
+import helpZh from './zh-CN/help'
 import adminZh from './zh-CN/admin'
 import commonEn from './en-US/common'
 import imagesEn from './en-US/images'
 import statusEn from './en-US/status'
 import announcementsEn from './en-US/announcements'
+import helpEn from './en-US/help'
 import adminEn from './en-US/admin'
 import { datetimeFormats as datetimeZh, numberFormats as numbersZh } from './zh-CN/formats'
 import { datetimeFormats as datetimeEn, numberFormats as numbersEn } from './en-US/formats'
 
 export const messages = {
-  'zh-CN': { common: commonZh, images: imagesZh, status: statusZh, announcements: announcementsZh, admin: adminZh },
-  'en-US': { common: commonEn, images: imagesEn, status: statusEn, announcements: announcementsEn, admin: adminEn },
+  'zh-CN': { common: commonZh, images: imagesZh, status: statusZh, announcements: announcementsZh, help: helpZh, admin: adminZh },
+  'en-US': { common: commonEn, images: imagesEn, status: statusEn, announcements: announcementsEn, help: helpEn, admin: adminEn },
 }
 export type Locale = keyof typeof messages
 export const supportedLocales = Object.keys(messages) as Locale[]

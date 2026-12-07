@@ -34,6 +34,7 @@ export default {
   tabs: {
     images: 'Images',
     announcements: 'Announcements',
+    help: 'Help',
     stats: 'Request stats',
     audit: 'Activity log',
   },
@@ -117,6 +118,16 @@ export default {
     rangeAll: 'All time',
     truncated: 'Too many rows; showing the 2000 most requested image/version pairs.',
   },
+  help: {
+    title: 'Help page',
+    intro: 'Edit the public “Help” page. Markdown is supported. An empty page shows a no-content message.',
+    content: 'Page content (Markdown)',
+    preview: 'Preview',
+    previewEmpty: 'No content yet.',
+    save: 'Save help page',
+    view: 'View public page',
+    updatedAt: 'Updated {time}',
+  },
   audit: {
     title: 'Activity log',
     intro: 'Review sign-ins and content or image management actions.',
@@ -137,6 +148,7 @@ export default {
       announcement_create: 'Create announcement',
       announcement_update: 'Update announcement',
       announcement_delete: 'Delete announcement',
+      page_update: 'Update help page',
       repository_create: 'Add image',
       repository_update: 'Update image information',
       repository_delete: 'Delete image',

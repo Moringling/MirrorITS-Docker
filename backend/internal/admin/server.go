@@ -44,11 +44,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/repositories/{name...}", s.getRepository)
 	mux.HandleFunc("GET /api/v1/files/{name...}", s.publicRepositoryFile)
 	mux.HandleFunc("GET /api/v1/announcements", s.listAnnouncements)
+	mux.HandleFunc("GET /api/v1/pages/{slug}", s.getPage)
 	mux.HandleFunc("GET /api/v1/healthz", s.healthz)
 
 	mux.HandleFunc("POST /api/v1/admin/login", s.login)
 	mux.HandleFunc("POST /api/v1/admin/logout", s.logout)
 	mux.HandleFunc("GET /api/v1/admin/session", s.withAuth(s.session))
+
+	mux.HandleFunc("GET /api/v1/admin/pages/{slug}", s.withAuth(s.getPage))
+	mux.HandleFunc("PUT /api/v1/admin/pages/{slug}", s.withAdmin(s.updatePage))
 
 	mux.HandleFunc("GET /api/v1/admin/announcements", s.withAuth(s.adminAnnouncements))
 	mux.HandleFunc("POST /api/v1/admin/announcements", s.withAdmin(s.createAnnouncement))

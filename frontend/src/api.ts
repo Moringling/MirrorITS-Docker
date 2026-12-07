@@ -56,6 +56,12 @@ export interface AnnouncementsResponse {
   total: number
 }
 
+export interface SitePage {
+  slug: string
+  content: string
+  updatedAt: string
+}
+
 export interface AdminSession {
   username: string
   csrf: string

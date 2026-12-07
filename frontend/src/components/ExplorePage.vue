@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ArrowRight, Boxes, Check, ChevronDown, Container, Copy, Download, ExternalLink,
-  FileText, Package, RefreshCw, Search, Server, X,
+  FileText, Package, RefreshCw, Search, X,
 } from 'lucide-vue-next'
 import { api, mainMirrorSite, registryHost, repositoryPath, type RepositoryFile, type TagsResponse } from '../api'
 import { announcementUrl, useAnnouncements } from '../announcements'
@@ -11,11 +11,9 @@ import { copyText } from '../copy-text'
 import { categoryOrder, type CategoryFilter, type ImageEntry } from '../images'
 import MarkdownContent from './MarkdownContent.vue'
 import { useCatalog } from '../useCatalog'
-import { useHealth } from '../useHealth'
 
 const { t, d } = useI18n()
 const { entries, loading, refreshing, failed, updatedAt, refresh } = useCatalog()
-const { online, checking } = useHealth()
 const {
   items: announcements,
   loading: announcementsLoading,
@@ -41,7 +39,6 @@ const copiedKey = ref('')
 const TAG_PAGE = 60
 const categoryIcons = { docker: Container, k8s: Boxes, other: Package }
 const categoryFilters: CategoryFilter[] = ['all', ...categoryOrder]
-const daemonConfig = JSON.stringify({ 'registry-mirrors': [`https://${registryHost}`] }, null, 2)
 const previewAnnouncements = computed(() => announcements.value.slice(0, 3))
 
 const counts = computed<Record<CategoryFilter, number>>(() => ({
@@ -50,12 +47,6 @@ const counts = computed<Record<CategoryFilter, number>>(() => ({
   k8s: entries.value.filter(entry => entry.category === 'k8s').length,
   other: entries.value.filter(entry => entry.category === 'other').length,
 }))
-
-const healthLabel = computed(() => {
-  if (checking.value && online.value === null) return t('status.checking')
-  if (online.value === null) return t('status.unknown')
-  return t(online.value ? 'status.online' : 'status.offline')
-})
 
 const filteredEntries = computed(() => {
   const query = search.value.trim().toLowerCase()
@@ -204,47 +195,6 @@ defineExpose({ focusSearch })
   <div class="explore-page">
     <p v-if="loading" class="data-notice" role="status">{{ t('common.loading') }}</p>
     <p v-else-if="failed && entries.length" class="data-notice" role="status">{{ t('images.staleHint') }}</p>
-
-    <section class="docker-hero" aria-labelledby="hero-title">
-      <div class="docker-hero-copy">
-        <p class="hero-eyebrow">{{ t('images.heroEyebrow') }}</p>
-        <h1 id="hero-title">{{ t('images.heroTitle') }} <span>{{ t('images.heroAccent') }}</span></h1>
-        <p class="hero-description">{{ t('images.heroDescription') }}</p>
-        <p class="hero-registry-label">{{ t('images.registryLabel') }}</p>
-        <button class="registry-address" type="button" :title="t('common.copy')" @click="copyValue(registryHost, 'registry')">
-          <Server :size="16" aria-hidden="true" />
-          <code>{{ registryHost }}</code>
-          <Check v-if="copiedKey === 'registry'" :size="17" aria-hidden="true" />
-          <Copy v-else :size="17" aria-hidden="true" />
-        </button>
-        <p class="hero-registry-hint">{{ t('images.registryHint') }}</p>
-      </div>
-      <div class="hero-panel">
-        <div class="hero-health" :data-online="online === null ? 'unknown' : String(online)">
-          <span class="live-dot" aria-hidden="true" />
-          <span>{{ healthLabel }}</span>
-        </div>
-        <ul class="hero-features">
-          <li><Check :size="14" aria-hidden="true" />{{ t('images.heroFeatureRuntime') }}</li>
-          <li><Check :size="14" aria-hidden="true" />{{ t('images.heroFeatureCatalog') }}</li>
-          <li><Check :size="14" aria-hidden="true" />{{ t('images.heroFeatureTags') }}</li>
-        </ul>
-        <div class="hero-stats">
-          <div class="hero-stat">
-            <strong>{{ counts.all }}</strong>
-            <span>{{ t('status.imageCount') }}</span>
-          </div>
-          <div class="hero-stat">
-            <strong>{{ counts.docker }}</strong>
-            <span>{{ t('status.dockerCount') }}</span>
-          </div>
-          <div class="hero-stat">
-            <strong>{{ counts.k8s }}</strong>
-            <span>{{ t('status.k8sCount') }}</span>
-          </div>
-        </div>
-      </div>
-    </section>
 
     <div class="main-grid">
       <section id="mirrors" class="mirror-section" tabindex="-1">
@@ -433,17 +383,6 @@ defineExpose({ focusSearch })
           <p v-if="announcementsLoading" class="sidebar-empty" role="status">{{ t('common.loading') }}</p>
           <p v-else-if="announcementsFailed && !announcements.length" class="sidebar-empty">{{ t('announcements.loadFailed') }}</p>
           <p v-else-if="!announcements.length" class="sidebar-empty">{{ t('announcements.empty') }}</p>
-        </section>
-
-        <section class="side-section quick-start">
-          <div class="side-heading"><h2>{{ t('images.registryLabel') }}</h2></div>
-          <p>{{ t('images.registryHint') }}</p>
-          <pre class="config-snippet"><code>{{ daemonConfig }}</code></pre>
-          <button class="config-copy" type="button" @click="copyValue(daemonConfig, 'config')">
-            <Check v-if="copiedKey === 'config'" :size="15" aria-hidden="true" />
-            <Copy v-else :size="15" aria-hidden="true" />
-            {{ copiedKey === 'config' ? t('common.copied') : t('common.copy') }}
-          </button>
         </section>
 
         <section class="side-section useful-links">
