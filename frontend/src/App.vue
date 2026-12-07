@@ -125,7 +125,7 @@ onBeforeUnmount(() => {
         </button>
         <div v-if="themeOpen" id="theme-options" class="theme-options" role="group" :aria-label="t('common.theme')">
           <button v-for="choice in themes" :key="choice" :aria-pressed="theme === choice" @click="selectTheme(choice)">
-            <component :is="themeIcons[choice]" :size="16" />{{ t(`common.themes.${choice}`) }}<Check v-if="theme === choice" :size="15" />
+            <component :is="themeIcons[choice]" :size="16" />{{ t(`common.themes.${choice}`) }}<Check v-if="theme === choice" class="theme-check" :size="15" />
           </button>
         </div>
       </div>
