@@ -41,7 +41,6 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', locateArticle))
 <template>
   <section id="announcements" class="announcements-page" tabindex="-1" :aria-busy="loading">
     <h1>{{ t('announcements.title') }}</h1>
-    <p class="announcements-intro">{{ t('announcements.intro') }}</p>
 
     <p v-if="loading" role="status">{{ t('announcements.loading') }}</p>
     <div v-else-if="failed && !items.length" class="announcement-error" role="alert">
@@ -73,8 +72,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', locateArticle))
 
 <style scoped>
 .announcements-page { max-width: 980px; min-height: 45vh; padding: 32px 0 80px; }
-h1 { margin: 0 0 14px; color: var(--ink); font-size: 36px; font-weight: 600; line-height: 1.3; }
-.announcements-intro { margin: 0 0 38px; color: var(--ink-2); font-size: 15px; line-height: 1.8; }
+h1 { margin: 0 0 38px; color: var(--ink); font-size: 36px; font-weight: 600; line-height: 1.3; }
 .announcement { margin: 0 0 48px; scroll-margin-top: 24px; overflow-wrap: anywhere; }
 .announcement:last-child { margin-bottom: 0; }
 h2 { margin: 0 0 10px; font-size: 26px; font-weight: 600; line-height: 1.5; }
@@ -87,8 +85,7 @@ h2 a:hover { text-decoration: underline; text-underline-offset: 5px; }
 :root[data-theme='dark'] h1 { color: #fff; }
 @media (max-width: 640px) {
   .announcements-page { padding: 16px 0 48px; }
-  h1 { margin-bottom: 10px; font-size: 28px; }
-  .announcements-intro { margin-bottom: 28px; }
+  h1 { margin-bottom: 28px; font-size: 28px; }
   h2 { font-size: 22px; }
   .announcement { margin-bottom: 36px; }
   .announcement-meta { margin-bottom: 16px; }

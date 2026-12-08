@@ -1,6 +1,5 @@
 export default {
   title: '站点状态',
-  intro: '实时检查管理 API 与镜像目录的可用性。状态数据来自本站公开接口，每 30 秒自动刷新。',
   refresh: '刷新状态',
   checking: '检查中…',
   online: '运行正常',
@@ -12,10 +11,8 @@ export default {
   services: '服务检查',
   service: '服务',
   serviceApi: '管理 API',
-  serviceApiDescription: '提供镜像目录、标签与健康检查接口',
   serviceCatalog: '镜像目录',
   serviceRegistry: '镜像仓库服务',
-  serviceRegistryDescription: '通过管理 API 读取 Registry 镜像目录',
   imageCount: '镜像仓库数',
   loadFailed: '暂时无法读取镜像目录，请稍后重试。',
   allOperational: '所有检查项运行正常',

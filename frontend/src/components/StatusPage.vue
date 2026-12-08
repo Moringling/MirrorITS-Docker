@@ -43,7 +43,6 @@ function refreshAll() {
     <div class="section-heading status-heading">
       <div>
         <h1>{{ t('status.title') }}</h1>
-        <p class="section-subtitle">{{ t('status.intro') }}</p>
       </div>
       <button class="refresh-button" type="button" :disabled="busy" @click="refreshAll">
         <RefreshCw :size="15" :class="{ spinning: busy }" aria-hidden="true" />
@@ -64,7 +63,6 @@ function refreshAll() {
         <span class="status-card-icon"><Server :size="19" aria-hidden="true" /></span>
         <div>
           <h2>{{ t('status.serviceApi') }}</h2>
-          <p>{{ t('status.serviceApiDescription') }}</p>
           <span class="status-pill" :data-state="stateName(online)">{{ stateLabel(online) }}</span>
         </div>
       </article>
@@ -72,7 +70,6 @@ function refreshAll() {
         <span class="status-card-icon"><Activity :size="19" aria-hidden="true" /></span>
         <div>
           <h2>{{ t('status.serviceRegistry') }}</h2>
-          <p>{{ t('status.serviceRegistryDescription') }}</p>
           <span class="status-pill" :data-state="stateName(catalogState)">{{ stateLabel(catalogState) }}</span>
         </div>
       </article>
@@ -80,7 +77,6 @@ function refreshAll() {
         <span class="status-card-icon"><Container :size="19" aria-hidden="true" /></span>
         <div>
           <h2>{{ t('status.imageCount') }}</h2>
-          <p>{{ t('images.total', { count: entries.length }) }}</p>
           <strong class="status-count">{{ entries.length }}</strong>
         </div>
       </article>
@@ -101,7 +97,6 @@ function refreshAll() {
             <tr>
               <td>
                 <div class="service-name"><Server :size="16" aria-hidden="true" /><span>{{ t('status.serviceApi') }}</span></div>
-                <small>{{ t('status.serviceApiDescription') }}</small>
               </td>
               <td><span class="status-pill" :data-state="stateName(online)">{{ stateLabel(online) }}</span></td>
               <td class="status-number">{{ latencyText }}</td>
@@ -110,7 +105,6 @@ function refreshAll() {
             <tr>
               <td>
                 <div class="service-name"><Activity :size="16" aria-hidden="true" /><span>{{ t('status.serviceCatalog') }}</span></div>
-                <small>{{ t('status.serviceRegistryDescription') }}</small>
               </td>
               <td><span class="status-pill" :data-state="stateName(catalogState)">{{ stateLabel(catalogState) }}</span></td>
               <td class="status-number">{{ t('status.valueUnavailable') }}</td>

@@ -1,6 +1,5 @@
 export default {
   title: 'Site status',
-  intro: 'Live availability checks for the admin API and image catalog. Status data comes from public endpoints and refreshes every 30 seconds.',
   refresh: 'Refresh status',
   checking: 'Checking…',
   online: 'Operational',
@@ -12,10 +11,8 @@ export default {
   services: 'Service checks',
   service: 'Service',
   serviceApi: 'Admin API',
-  serviceApiDescription: 'Serves the image catalog, tags and health check',
   serviceCatalog: 'Image catalog',
   serviceRegistry: 'Image registry',
-  serviceRegistryDescription: 'Reads the Registry catalog through the admin API',
   imageCount: 'Image repositories',
   loadFailed: 'Could not read the image catalog. Please try again later.',
   allOperational: 'All checks are operational',

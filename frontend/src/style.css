@@ -259,7 +259,6 @@ h2 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.04em; }
 .mobile-nav .nav-link.nav-cta { border: 0; padding: 11px 0; background: none; }
 
 .explore-heading { align-items: flex-start; gap: 18px; margin-bottom: 22px; }
-.section-subtitle { max-width: 56em; margin: 6px 0 0; color: var(--ink-2); font-size: 13px; line-height: 1.75; }
 .refresh-button {
   display: inline-flex; flex-shrink: 0; align-items: center; gap: 7px; min-height: 36px;
   padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px;
@@ -387,7 +386,6 @@ h2 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.04em; }
   width: 36px; height: 36px; border-radius: 8px; background: var(--blue-soft); color: var(--blue);
 }
 .status-card h2 { margin: 0 0 4px; font-size: 14px; letter-spacing: 0; }
-.status-card p { margin: 0 0 10px; color: var(--ink-2); font-size: 11px; line-height: 1.55; }
 .status-count { display: block; color: var(--ink); font-size: 26px; font-weight: 600; letter-spacing: -.04em; line-height: 1.2; }
 .status-pill {
   display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
@@ -410,7 +408,6 @@ h2 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.04em; }
 .status-table td { padding: 11px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .status-table :is(th, td):first-child { padding-left: 0; }
 .status-table :is(th, td):last-child { padding-right: 0; }
-.status-table small { display: block; margin-top: 3px; color: var(--ink-2); font-size: 11px; line-height: 1.5; }
 .service-name { display: flex; align-items: center; gap: 7px; color: var(--ink); font-size: 13px; font-weight: 600; }
 .service-name svg { flex-shrink: 0; color: var(--blue); }
 .status-number { color: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }

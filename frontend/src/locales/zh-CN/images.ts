@@ -1,6 +1,5 @@
 export default {
   title: '探索镜像',
-  total: '共 {count} 个镜像仓库',
   results: '{count} 个结果',
   search: '搜索镜像名称、描述或标签…',
   clear: '清除搜索',

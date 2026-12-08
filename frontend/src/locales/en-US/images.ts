@@ -1,6 +1,5 @@
 export default {
   title: 'Explore images',
-  total: '{count} image repositories',
   results: '{count} results',
   search: 'Search image names, descriptions or tags…',
   clear: 'Clear search',
