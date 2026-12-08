@@ -4,6 +4,18 @@ export default {
   results: '{count} 个结果',
   search: '搜索镜像名称、描述或标签…',
   clear: '清除搜索',
+  view: {
+    label: '切换镜像布局',
+    list: '列表',
+    cards: '卡片',
+  },
+  pagination: {
+    label: '镜像分页',
+    summary: '共 {total} 个镜像',
+    position: '第 {page} / {pages} 页',
+    previous: '上一页',
+    next: '下一页',
+  },
   columns: {
     name: '镜像名称',
     tags: '标签',

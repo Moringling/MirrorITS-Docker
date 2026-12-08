@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  ArrowRight, Check, ChevronDown, Container, Copy, Download, ExternalLink,
-  FileText, RefreshCw, Search, X,
+  ArrowRight, ChevronDown, Container, ExternalLink, LayoutGrid, List,
+  RefreshCw, Search, X,
 } from 'lucide-vue-next'
-import { api, mainMirrorSite, registryHost, repositoryPath, type RepositoryFile, type TagsResponse } from '../api'
+import { api, mainMirrorSite, repositoryPath, type TagsResponse } from '../api'
 import { announcementUrl, useAnnouncements } from '../announcements'
-import { copyText } from '../copy-text'
+import type { ImageTagState } from '../imageDetail'
 import { type ImageEntry } from '../images'
-import MarkdownContent from './MarkdownContent.vue'
+import { readPreference, savePreference } from '../locales'
+import ImageInfoPanel from './ImageInfoPanel.vue'
+import PaginationControls from './PaginationControls.vue'
 import { useCatalog } from '../useCatalog'
 
 const { t, d } = useI18n()
@@ -23,19 +25,13 @@ const {
 const search = ref('')
 const searchInput = ref<HTMLInputElement>()
 const expanded = reactive(new Set<string>())
-interface TagState {
-  loading: boolean
-  error: boolean
-  tags: string[]
-  readme: string
-  files: RepositoryFile[]
-}
+const tagStates = reactive<Record<string, ImageTagState>>({})
 
-const tagStates = reactive<Record<string, TagState>>({})
-const tagLimits = reactive<Record<string, number>>({})
-const copiedKey = ref('')
-
-const TAG_PAGE = 60
+type ViewMode = 'list' | 'cards'
+const storedView = readPreference('mirrorits.imageView')
+const viewMode = ref<ViewMode>(storedView === 'cards' ? 'cards' : 'list')
+const page = ref(1)
+const pageSize = computed(() => viewMode.value === 'cards' ? 12 : 20)
 const previewAnnouncements = computed(() => announcements.value.slice(0, 3))
 
 const filteredEntries = computed(() => {
@@ -55,6 +51,15 @@ const filteredEntries = computed(() => {
 
 const hasFilters = computed(() => Boolean(search.value.trim()))
 const showEmpty = computed(() => !loading.value && filteredEntries.value.length === 0)
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredEntries.value.length / pageSize.value)))
+const pagedEntries = computed(() => filteredEntries.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
+
+watch(search, () => {
+  page.value = 1
+})
+watch([() => filteredEntries.value.length, pageSize], () => {
+  if (page.value > totalPages.value) page.value = totalPages.value
+})
 
 function description(entry: ImageEntry) {
   return entry.customDescription || t(`images.descriptions.${entry.descriptionKey}`)
@@ -68,32 +73,6 @@ function tagButtonLabel(entry: ImageEntry) {
   if (!state.tags.length && (state.readme || state.files.length)) return t('images.details')
   if (!state.tags.length) return t('images.tagsEmpty')
   return t('images.tagCount', { count: state.tags.length })
-}
-
-function fileUrl(name: string, id: number) {
-  return `/api/v1/files/${repositoryPath(name)}?id=${id}`
-}
-
-function fileSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-}
-
-function tagLimit(name: string) {
-  return tagLimits[name] ?? TAG_PAGE
-}
-
-function visibleTags(name: string) {
-  return (tagStates[name]?.tags || []).slice(0, tagLimit(name))
-}
-
-function remainingTags(name: string) {
-  return Math.max(0, (tagStates[name]?.tags.length || 0) - tagLimit(name))
-}
-
-function showMoreTags(name: string) {
-  tagLimits[name] = tagLimit(name) + TAG_PAGE
 }
 
 async function loadTags(name: string) {
@@ -133,24 +112,16 @@ function resetFilters() {
   searchInput.value?.focus()
 }
 
-function pullCommand(name: string, tag?: string) {
-  return `docker pull ${registryHost}/${name}${tag ? `:${tag}` : ''}`
+function changePage(value: number) {
+  page.value = Math.min(Math.max(1, value), totalPages.value)
+  document.getElementById('mirrors')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-function tagCopyKey(name: string, tag: string) {
-  return `tag:${name}:${tag}`
-}
-
-async function copyValue(value: string, key: string) {
-  try {
-    await copyText(value)
-    copiedKey.value = key
-    window.setTimeout(() => {
-      if (copiedKey.value === key) copiedKey.value = ''
-    }, 1800)
-  } catch {
-    copiedKey.value = ''
-  }
+function changeView(value: ViewMode) {
+  if (viewMode.value === value) return
+  viewMode.value = value
+  page.value = 1
+  savePreference('mirrorits.imageView', value)
 }
 
 function announcementDate(date: string) {
@@ -200,10 +171,21 @@ defineExpose({ focusSearch })
             </button>
           </div>
           <span class="sr-only" role="status">{{ t('images.results', { count: filteredEntries.length }) }}</span>
-          <p v-if="updatedAt" class="catalog-updated">{{ t('images.updatedAt', { time: d(updatedAt, 'timestamp') }) }}</p>
+          <div class="catalog-toolbar">
+            <p v-if="updatedAt" class="catalog-updated">{{ t('images.updatedAt', { time: d(updatedAt, 'timestamp') }) }}</p>
+            <div class="view-switch" role="group" :aria-label="t('images.view.label')">
+              <button type="button" :aria-pressed="viewMode === 'list'" @click="changeView('list')">
+                <List :size="15" aria-hidden="true" />{{ t('images.view.list') }}
+              </button>
+              <button type="button" :aria-pressed="viewMode === 'cards'" @click="changeView('cards')">
+                <LayoutGrid :size="15" aria-hidden="true" />{{ t('images.view.cards') }}
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div v-if="filteredEntries.length" class="mirror-table-wrap">
+        <div v-if="filteredEntries.length" class="image-results">
+        <div v-if="pagedEntries.length && viewMode === 'list'" class="mirror-table-wrap">
           <table class="mirror-table image-table">
             <thead>
               <tr>
@@ -212,7 +194,7 @@ defineExpose({ focusSearch })
               </tr>
             </thead>
             <tbody>
-              <template v-for="entry in filteredEntries" :key="entry.name">
+              <template v-for="entry in pagedEntries" :key="entry.name">
                 <tr>
                       <td class="name-cell">
                         <div class="image-name-group">
@@ -245,65 +227,50 @@ defineExpose({ focusSearch })
                     </tr>
                     <tr v-if="expanded.has(entry.name)" class="tag-detail-row">
                       <td colspan="2">
-                        <div class="tag-panel">
-                          <p v-if="tagStates[entry.name]?.loading" class="tag-message" role="status">{{ t('images.loadingTags') }}</p>
-                          <div v-else-if="tagStates[entry.name]?.error" class="tag-message">
-                            <span>{{ t('images.tagsFailed') }}</span>
-                            <button class="text-button" type="button" @click="loadTags(entry.name)">{{ t('images.retry') }}<ArrowRight :size="14" /></button>
-                          </div>
-                          <template v-else>
-                            <template v-if="tagStates[entry.name]?.tags.length">
-                              <div class="tag-chips">
-                                <button
-                                  v-for="tag in visibleTags(entry.name)"
-                                  :key="tag"
-                                  type="button"
-                                  class="tag-chip"
-                                  :title="pullCommand(entry.name, tag)"
-                                  @click="copyValue(pullCommand(entry.name, tag), tagCopyKey(entry.name, tag))"
-                                >
-                                  <Check v-if="copiedKey === tagCopyKey(entry.name, tag)" :size="12" aria-hidden="true" />
-                                  <span>{{ tag }}</span>
-                                </button>
-                                <button v-if="remainingTags(entry.name)" type="button" class="tag-chip more-tags" @click="showMoreTags(entry.name)">
-                                  {{ t('images.moreTags', { count: remainingTags(entry.name) }) }}
-                                </button>
-                              </div>
-                              <div class="tag-pull-row">
-                                <span>{{ t('images.pull') }}</span>
-                                <code>{{ pullCommand(entry.name) }}</code>
-                                <button
-                                  type="button"
-                                  class="inline-copy"
-                                  :aria-label="t('images.copyPull')"
-                                  :title="t('images.copyPull')"
-                                  @click="copyValue(pullCommand(entry.name), `pull:${entry.name}`)"
-                                >
-                                  <Check v-if="copiedKey === `pull:${entry.name}`" :size="15" aria-hidden="true" />
-                                  <Copy v-else :size="15" aria-hidden="true" />
-                                </button>
-                              </div>
-                            </template>
-                            <p v-else class="tag-message">{{ t('images.tagsEmpty') }}</p>
-                            <details v-if="tagStates[entry.name]?.readme" class="tag-readme">
-                              <summary><FileText :size="15" aria-hidden="true" />{{ t('images.readme') }}</summary>
-                              <MarkdownContent :source="tagStates[entry.name]?.readme" />
-                            </details>
-                            <div v-if="tagStates[entry.name]?.files.length" class="tag-files">
-                              <h3>{{ t('images.files') }}</h3>
-                              <a v-for="file in tagStates[entry.name]?.files" :key="file.id" :href="fileUrl(entry.name, file.id)">
-                                <Download :size="15" aria-hidden="true" />
-                                <span>{{ file.originalName }}</span>
-                                <small>{{ fileSize(file.sizeBytes) }}</small>
-                              </a>
-                            </div>
-                          </template>
-                        </div>
+                        <ImageInfoPanel :entry="entry" :state="tagStates[entry.name]" @retry="loadTags(entry.name)" />
                       </td>
                     </tr>
               </template>
             </tbody>
           </table>
+        </div>
+
+        <div v-if="pagedEntries.length && viewMode === 'cards'" class="image-card-grid">
+          <article v-for="entry in pagedEntries" :key="entry.name" class="image-card">
+            <header class="image-card-head">
+              <span class="image-mark"><Container :size="17" aria-hidden="true" /></span>
+              <span class="image-name-line">
+                <a class="image-name-button" :href="entry.hubUrl" target="_blank" rel="noopener noreferrer" :title="entry.name">
+                  {{ entry.displayName }}
+                  <ExternalLink :size="13" aria-hidden="true" />
+                </a>
+                <span v-if="entry.official" class="official-badge">{{ t('images.official') }}</span>
+              </span>
+            </header>
+            <p class="image-card-description">{{ description(entry) }}</p>
+            <div class="image-card-footer">
+              <button
+                type="button"
+                class="tag-toggle"
+                :aria-expanded="expanded.has(entry.name)"
+                @click="toggleTags(entry)"
+              >
+                <span>{{ tagButtonLabel(entry) }}</span>
+                <ChevronDown :size="15" :class="{ rotated: expanded.has(entry.name) }" aria-hidden="true" />
+              </button>
+            </div>
+            <div v-if="expanded.has(entry.name)" class="image-card-details">
+              <ImageInfoPanel :entry="entry" :state="tagStates[entry.name]" @retry="loadTags(entry.name)" />
+            </div>
+          </article>
+        </div>
+
+        <PaginationControls
+          :page="page"
+          :total-pages="totalPages"
+          :total="filteredEntries.length"
+          @change="changePage"
+        />
         </div>
 
         <div v-if="showEmpty" class="empty-state">

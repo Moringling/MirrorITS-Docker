@@ -4,6 +4,18 @@ export default {
   results: '{count} results',
   search: 'Search image names, descriptions or tags…',
   clear: 'Clear search',
+  view: {
+    label: 'Switch image layout',
+    list: 'List',
+    cards: 'Cards',
+  },
+  pagination: {
+    label: 'Image pagination',
+    summary: '{total} images',
+    position: 'Page {page} of {pages}',
+    previous: 'Previous',
+    next: 'Next',
+  },
   columns: {
     name: 'Image',
     tags: 'Tags',
