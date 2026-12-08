@@ -1,8 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api, type RepositoriesResponse, type RepositoryDetailSummary } from './api'
-import { toImageEntry, type ImageCategory } from './images'
-
-const categories = new Set<ImageCategory>(['docker', 'k8s', 'other'])
+import { toImageEntry } from './images'
 
 export function useCatalog(autoRefreshMs = 0) {
   const names = ref<string[]>([])
@@ -18,7 +16,6 @@ export function useCatalog(autoRefreshMs = 0) {
     if (!detail) return [entry]
     return [{
       ...entry,
-      category: categories.has(detail.category as ImageCategory) ? detail.category as ImageCategory : entry.category,
       customDescription: detail.description || undefined,
       hubUrl: detail.website || entry.hubUrl,
     }]

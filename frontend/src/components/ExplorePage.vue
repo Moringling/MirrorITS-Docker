@@ -2,13 +2,13 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  ArrowRight, Boxes, Check, ChevronDown, Container, Copy, Download, ExternalLink,
-  FileText, Package, RefreshCw, Search, X,
+  ArrowRight, Check, ChevronDown, Container, Copy, Download, ExternalLink,
+  FileText, RefreshCw, Search, X,
 } from 'lucide-vue-next'
 import { api, mainMirrorSite, registryHost, repositoryPath, type RepositoryFile, type TagsResponse } from '../api'
 import { announcementUrl, useAnnouncements } from '../announcements'
 import { copyText } from '../copy-text'
-import { categoryOrder, type CategoryFilter, type ImageEntry } from '../images'
+import { type ImageEntry } from '../images'
 import MarkdownContent from './MarkdownContent.vue'
 import { useCatalog } from '../useCatalog'
 
@@ -22,7 +22,6 @@ const {
 } = useAnnouncements()
 const search = ref('')
 const searchInput = ref<HTMLInputElement>()
-const category = ref<CategoryFilter>('all')
 const expanded = reactive(new Set<string>())
 interface TagState {
   loading: boolean
@@ -37,21 +36,11 @@ const tagLimits = reactive<Record<string, number>>({})
 const copiedKey = ref('')
 
 const TAG_PAGE = 60
-const categoryIcons = { docker: Container, k8s: Boxes, other: Package }
-const categoryFilters: CategoryFilter[] = ['all', ...categoryOrder]
 const previewAnnouncements = computed(() => announcements.value.slice(0, 3))
-
-const counts = computed<Record<CategoryFilter, number>>(() => ({
-  all: entries.value.length,
-  docker: entries.value.filter(entry => entry.category === 'docker').length,
-  k8s: entries.value.filter(entry => entry.category === 'k8s').length,
-  other: entries.value.filter(entry => entry.category === 'other').length,
-}))
 
 const filteredEntries = computed(() => {
   const query = search.value.trim().toLowerCase()
   return entries.value.filter((entry) => {
-    if (category.value !== 'all' && entry.category !== category.value) return false
     if (!query) return true
     return [
       entry.name,
@@ -64,18 +53,7 @@ const filteredEntries = computed(() => {
   })
 })
 
-const groups = computed(() => {
-  if (entries.value.length === 0) return []
-  const visibleCategories = category.value === 'all' ? categoryOrder : [category.value]
-  return visibleCategories
-    .map(value => ({
-      category: value,
-      items: filteredEntries.value.filter(entry => entry.category === value),
-    }))
-    .filter(group => group.items.length > 0 || (!search.value.trim() && category.value === 'all'))
-})
-
-const hasFilters = computed(() => Boolean(search.value.trim()) || category.value !== 'all')
+const hasFilters = computed(() => Boolean(search.value.trim()))
 const showEmpty = computed(() => !loading.value && filteredEntries.value.length === 0)
 
 function description(entry: ImageEntry) {
@@ -152,7 +130,6 @@ function toggleTags(entry: ImageEntry) {
 
 function resetFilters() {
   search.value = ''
-  category.value = 'all'
   searchInput.value?.focus()
 }
 
@@ -223,48 +200,24 @@ defineExpose({ focusSearch })
             </button>
           </div>
           <span class="sr-only" role="status">{{ t('images.results', { count: filteredEntries.length }) }}</span>
-          <div class="category-tabs" role="group" :aria-label="t('images.title')">
-            <button
-              v-for="filter in categoryFilters"
-              :key="filter"
-              type="button"
-              class="category-tab"
-              :aria-pressed="category === filter"
-              @click="category = filter"
-            >
-              {{ t(`images.categories.${filter}`) }}
-              <span>{{ counts[filter] }}</span>
-            </button>
-          </div>
           <p v-if="updatedAt" class="catalog-updated">{{ t('images.updatedAt', { time: d(updatedAt, 'timestamp') }) }}</p>
         </div>
 
-        <div v-if="groups.length" class="image-groups">
-          <section v-for="group in groups" :key="group.category" class="image-group" :data-category="group.category">
-            <div class="group-heading">
-              <div class="group-title">
-                <span class="group-icon"><component :is="categoryIcons[group.category]" :size="17" aria-hidden="true" /></span>
-                <h2>{{ t(`images.categories.${group.category}`) }}</h2>
-                <span class="group-count">{{ group.items.length }}</span>
-              </div>
-              <p>{{ t(`images.categoryDescriptions.${group.category}`) }}</p>
-            </div>
-            <div v-if="group.items.length" class="mirror-table-wrap">
-              <table class="mirror-table image-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{{ t('images.columns.name') }}</th>
-                    <th scope="col">{{ t('images.columns.category') }}</th>
-                    <th scope="col">{{ t('images.columns.tags') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <template v-for="entry in group.items" :key="entry.name">
-                    <tr :data-category="entry.category">
+        <div v-if="filteredEntries.length" class="mirror-table-wrap">
+          <table class="mirror-table image-table">
+            <thead>
+              <tr>
+                <th scope="col">{{ t('images.columns.name') }}</th>
+                <th scope="col">{{ t('images.columns.tags') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template v-for="entry in filteredEntries" :key="entry.name">
+                <tr>
                       <td class="name-cell">
                         <div class="image-name-group">
-                          <span class="image-mark" :data-category="entry.category">
-                            <component :is="categoryIcons[entry.category]" :size="17" aria-hidden="true" />
+                          <span class="image-mark">
+                            <Container :size="17" aria-hidden="true" />
                           </span>
                           <span class="image-name-text">
                             <span class="image-name-line">
@@ -277,9 +230,6 @@ defineExpose({ focusSearch })
                             <span class="image-description">{{ description(entry) }}</span>
                           </span>
                         </div>
-                      </td>
-                      <td class="category-cell">
-                        <span class="category-badge" :data-category="entry.category">{{ t(`images.categories.${entry.category}`) }}</span>
                       </td>
                       <td class="tags-cell">
                         <button
@@ -294,7 +244,7 @@ defineExpose({ focusSearch })
                       </td>
                     </tr>
                     <tr v-if="expanded.has(entry.name)" class="tag-detail-row">
-                      <td colspan="3">
+                      <td colspan="2">
                         <div class="tag-panel">
                           <p v-if="tagStates[entry.name]?.loading" class="tag-message" role="status">{{ t('images.loadingTags') }}</p>
                           <div v-else-if="tagStates[entry.name]?.error" class="tag-message">
@@ -351,12 +301,9 @@ defineExpose({ focusSearch })
                         </div>
                       </td>
                     </tr>
-                  </template>
-                </tbody>
-              </table>
-            </div>
-            <p v-else class="group-empty">{{ t('images.empty') }}</p>
-          </section>
+              </template>
+            </tbody>
+          </table>
         </div>
 
         <div v-if="showEmpty" class="empty-state">

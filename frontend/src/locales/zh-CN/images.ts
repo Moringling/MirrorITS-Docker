@@ -4,20 +4,8 @@ export default {
   results: '{count} 个结果',
   search: '搜索镜像名称、描述或标签…',
   clear: '清除搜索',
-  categories: {
-    all: '全部',
-    docker: 'Docker 镜像',
-    k8s: 'Kubernetes 镜像',
-    other: '其他镜像',
-  },
-  categoryDescriptions: {
-    docker: 'Docker Hub 官方镜像与常用应用镜像',
-    k8s: 'Kubernetes 集群组件与生态镜像',
-    other: '其他仓库或暂未归类的镜像',
-  },
   columns: {
     name: '镜像名称',
-    category: '分区',
     tags: '标签',
   },
   official: '官方镜像',

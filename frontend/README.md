@@ -4,10 +4,10 @@
 
 ## 功能
 
-- 探索镜像：按 Docker 镜像、Kubernetes 镜像和其他镜像分区展示 Registry 目录。
+- 探索镜像：展示 Registry 目录，支持搜索、标签、README 和补充文件查看。
 - 镜像搜索：支持按名称、描述和已加载的标签筛选。
 - 标签与拉取命令：展开仓库标签，点击标签或按钮即可复制 `docker pull` 命令。
-- 站点状态：检查管理 API 与镜像目录的可用性，并展示镜像分区统计。
+- 站点状态：检查管理 API 与镜像目录的可用性，并展示镜像数量。
 - 站点公告：从后端 `/api/v1/announcements` 读取已发布公告并渲染 Markdown。
 - 管理后台：`/admin`，支持登录、镜像信息/README/补充文件管理、标签与缓存操作、镜像删除、公告发布与修改、使用帮助页面编辑、请求统计和操作记录。
 - 深色/浅色主题和中英文界面。
@@ -99,7 +99,7 @@ go run ./cmd/server -init-admin admin
 
 后台支持：
 
-- 编辑镜像简介、分区、项目地址、README 和是否在首页显示。
+- 编辑镜像简介、项目地址、README 和是否在首页显示。
 - 创建和删除镜像标签；删除标签会删除对应清单，共享清单的其他标签也会失效。
 - 手动触发镜像缓存任务，并查看进度与结果。
 - 删除整个镜像缓存、元数据和补充文件。
@@ -111,7 +111,7 @@ go run ./cmd/server -init-admin admin
 
 补充文件默认保存在数据库文件同级的 `uploads/` 目录，可通过 `UPLOAD_DIR` 覆盖；迁移目录默认是 `../migrations`，可通过 `MIGRATIONS_DIR` 覆盖。管理 API 默认监听 `:8080`，Registry 默认地址为 `http://127.0.0.1:5000`，可分别通过 `ADMIN_ADDR`、`REGISTRY_URL` 覆盖。管理接口使用 HttpOnly 会话 Cookie 和 `X-CSRF-Token` 校验写请求；部署在 HTTPS 反向代理后请保留 `X-Forwarded-Proto` 头。
 
-## 维护公告与镜像分区
+## 维护公告与镜像信息
 
 公告数据不再写在前端代码中。后端通过 `/api/v1/announcements` 返回 `announcements` 表中 `published = 1` 的记录，前端只负责展示、空状态和加载失败重试。
 
@@ -122,7 +122,7 @@ go run ./cmd/server -init-admin admin
 - 镜像请求统计：`migrations/0004_image_request_stats.sql`。
 - 操作记录：`migrations/0005_audit.sql`，公开管理接口为 `GET /api/v1/admin/audit?page=1`。
 - 使用帮助页面：`migrations/0006_site_pages.sql`；公开接口为 `GET /api/v1/pages/help`，管理接口为 `GET/PUT /api/v1/admin/pages/help`。
-- 镜像分区规则、常见镜像描述：`src/images.ts`。
+- 常见镜像描述：`src/images.ts`。
 - 默认镜像拉取地址：`.env` 中的 `VITE_REGISTRY_HOST`，或直接修改 `src/api.ts` 中的默认值。
 
 ## 目录结构
@@ -134,7 +134,7 @@ frontend/
 |   |-- components/       # 探索镜像、站点状态、公告、管理后台
 |   |-- locales/          # 中英文文案
 |   |-- api.ts            # Go 管理 API 客户端与会话 CSRF
-|   |-- images.ts         # 镜像分区与描述
+|   |-- images.ts         # 镜像描述与展示信息
 |   `-- useCatalog.ts     # Registry 目录与镜像元数据加载
 |-- index.html
 |-- package.json

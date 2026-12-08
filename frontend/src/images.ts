@@ -1,56 +1,13 @@
-export type ImageCategory = 'docker' | 'k8s' | 'other'
-export type CategoryFilter = 'all' | ImageCategory
-
-export const categoryOrder: ImageCategory[] = ['docker', 'k8s', 'other']
-
 export interface ImageEntry {
   name: string
   displayName: string
   shortName: string
   namespace: string
-  category: ImageCategory
   official: boolean
   descriptionKey: string
   customDescription?: string
   hubUrl: string
 }
-
-const k8sNamespaces = [
-  /^k8s\//i,
-  /^kubernetes\//i,
-  /^registry\.k8s\.io\//i,
-  /^k8s\.gcr\.io\//i,
-]
-
-const k8sNames = new Set([
-  'kube-apiserver',
-  'kube-controller-manager',
-  'kube-scheduler',
-  'kube-proxy',
-  'kubelet',
-  'kube-state-metrics',
-  'kubernetes-dashboard',
-  'metrics-server',
-  'cluster-proportional-autoscaler',
-  'dns-autoscaler',
-  'coredns',
-  'etcd',
-  'pause',
-  'ingress-nginx',
-  'calico',
-  'flannel',
-  'cilium',
-  'pod-infrastructure',
-  'node-exporter',
-])
-
-const otherNamespaces = [
-  /^ghcr\.io\//i,
-  /^quay\.io\//i,
-  /^gcr\.io\//i,
-  /^nvcr\.io\//i,
-  /^mcr\.microsoft\.com\//i,
-]
 
 const descriptionKeys: Record<string, string> = {
   'nginx': 'nginx',
@@ -102,14 +59,6 @@ const descriptionKeys: Record<string, string> = {
   'kube-state-metrics': 'kubeStateMetrics',
 }
 
-export function categorize(name: string): ImageCategory {
-  if (k8sNamespaces.some(pattern => pattern.test(name))) return 'k8s'
-  const short = name.split('/').pop()?.toLowerCase() || ''
-  if (k8sNames.has(short)) return 'k8s'
-  if (otherNamespaces.some(pattern => pattern.test(name))) return 'other'
-  return 'docker'
-}
-
 export function toImageEntry(name: string): ImageEntry {
   const segments = name.split('/').filter(Boolean)
   const shortName = segments[segments.length - 1] || name
@@ -120,7 +69,6 @@ export function toImageEntry(name: string): ImageEntry {
     displayName: official ? shortName : name,
     shortName,
     namespace: segments.length > 1 ? segments[0] : 'library',
-    category: categorize(name),
     official,
     descriptionKey: descriptionKeys[normalized] || 'generic',
     hubUrl: official

@@ -37,7 +37,7 @@ const uploading = ref(false)
 
 const addImageOpen = ref(false)
 const newImage = reactive({
-  name: '', tag: 'latest', description: '', category: 'docker', website: '', visible: true,
+  name: '', tag: 'latest', description: '', website: '', visible: true,
 })
 const newImageJob = ref<CacheJob | null>(null)
 const newImageName = ref('')
@@ -95,7 +95,6 @@ function message(value: unknown) {
       'image name is required': t('admin.errors.nameRequired'),
       'invalid repository name': t('admin.errors.invalidName'),
       'invalid tag': t('admin.errors.invalidTag'),
-      'invalid category': t('admin.errors.invalidCategory'),
       'website must be an http(s) URL': t('admin.errors.invalidWebsite'),
     }
     if (errors[value.code]) return errors[value.code]
@@ -193,7 +192,6 @@ async function saveMetadata() {
     body: jsonBody({
       description: metadata.value.description,
       readme: metadata.value.readme,
-      category: metadata.value.category,
       website: metadata.value.website,
       visible: metadata.value.visible,
     }),
@@ -257,7 +255,6 @@ function openAddImage() {
   newImage.name = ''
   newImage.tag = 'latest'
   newImage.description = ''
-  newImage.category = 'docker'
   newImage.website = ''
   newImage.visible = true
   newImageJob.value = null
@@ -292,7 +289,6 @@ async function createImage() {
       name: newImage.name.trim(),
       tag: newImage.tag.trim() || 'latest',
       description: newImage.description,
-      category: newImage.category,
       website: newImage.website,
       visible: newImage.visible,
     }),
@@ -577,16 +573,7 @@ onBeforeUnmount(() => {
                 <input v-model="newImage.tag" required maxlength="128" pattern="[A-Za-z0-9_][A-Za-z0-9_.-]*" :disabled="addRunning" />
               </label>
             </div>
-            <div class="admin-columns">
-              <label>{{ t('admin.images.category') }}
-                <select v-model="newImage.category" :disabled="addRunning">
-                  <option value="docker">{{ t('images.categories.docker') }}</option>
-                  <option value="k8s">{{ t('images.categories.k8s') }}</option>
-                  <option value="other">{{ t('images.categories.other') }}</option>
-                </select>
-              </label>
-              <label>{{ t('admin.images.website') }}<input v-model="newImage.website" type="url" :disabled="addRunning" /></label>
-            </div>
+            <label>{{ t('admin.images.website') }}<input v-model="newImage.website" type="url" :disabled="addRunning" /></label>
             <label>{{ t('admin.images.description') }}<textarea v-model="newImage.description" rows="2" :placeholder="t('admin.images.descriptionHint')" :disabled="addRunning" /></label>
             <label class="check"><input v-model="newImage.visible" type="checkbox" :disabled="addRunning" />{{ t('admin.images.visible') }}</label>
             <div class="admin-actions">
@@ -622,10 +609,7 @@ onBeforeUnmount(() => {
               @click="run(() => openRepository(item.name))"
             >
               <span class="admin-repo-name">{{ item.name }}</span>
-              <span class="admin-repo-meta">
-                <span>{{ t(`images.categories.${item.metadata.category}`) }}</span>
-                <span v-if="item.fileCount">{{ item.fileCount }} {{ t('admin.images.files') }}</span>
-              </span>
+              <span v-if="item.fileCount" class="admin-repo-meta">{{ item.fileCount }} {{ t('admin.images.files') }}</span>
               <small v-if="filterDescription(item)">{{ filterDescription(item) }}</small>
             </button>
             <p v-if="!filteredRepositories.length" class="admin-muted">{{ t('admin.images.noImages') }}</p>
@@ -644,16 +628,7 @@ onBeforeUnmount(() => {
 
             <form class="admin-form admin-section" @submit.prevent="run(saveMetadata)">
               <h3>{{ t('admin.images.metadata') }}</h3>
-              <div class="admin-columns">
-                <label>{{ t('admin.images.category') }}
-                  <select v-model="metadata.category">
-                    <option value="docker">{{ t('images.categories.docker') }}</option>
-                    <option value="k8s">{{ t('images.categories.k8s') }}</option>
-                    <option value="other">{{ t('images.categories.other') }}</option>
-                  </select>
-                </label>
-                <label>{{ t('admin.images.website') }}<input v-model="metadata.website" type="url" /></label>
-              </div>
+              <label>{{ t('admin.images.website') }}<input v-model="metadata.website" type="url" /></label>
               <label>{{ t('admin.images.description') }}<textarea v-model="metadata.description" rows="2" :placeholder="t('admin.images.descriptionHint')" /></label>
               <label>{{ t('admin.images.readme') }}<textarea v-model="metadata.readme" rows="12" spellcheck="false" :placeholder="t('admin.images.readmeHint')" /></label>
               <label class="check"><input v-model="metadata.visible" type="checkbox" />{{ t('admin.images.visible') }}</label>

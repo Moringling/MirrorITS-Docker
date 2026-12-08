@@ -1,7 +1,6 @@
 export interface RepositoryDetailSummary {
   name: string
   description: string
-  category: string
   website: string
   visible: boolean
   hasReadme: boolean
@@ -27,7 +26,6 @@ export interface RepositoryMetadata {
   name: string
   description: string
   readme: string
-  category: string
   website: string
   visible: boolean
   updatedAt: string

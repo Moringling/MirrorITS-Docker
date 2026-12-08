@@ -4,20 +4,8 @@ export default {
   results: '{count} results',
   search: 'Search image names, descriptions or tags…',
   clear: 'Clear search',
-  categories: {
-    all: 'All',
-    docker: 'Docker images',
-    k8s: 'Kubernetes images',
-    other: 'Other images',
-  },
-  categoryDescriptions: {
-    docker: 'Official Docker Hub images and popular applications',
-    k8s: 'Kubernetes components and ecosystem images',
-    other: 'Other registries and uncategorized images',
-  },
   columns: {
     name: 'Image',
-    category: 'Section',
     tags: 'Tags',
   },
   official: 'Official',
