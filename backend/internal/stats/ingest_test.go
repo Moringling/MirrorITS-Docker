@@ -63,7 +63,7 @@ func TestIngestFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := IngestFile(t.Context(), db, path)
+	result, err := IngestFile(t.Context(), db, path, func(string) string { return "docker" })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestIngestFile(t *testing.T) {
 	}
 
 	// Re-reading an unchanged file must not duplicate counts.
-	result, err = IngestFile(t.Context(), db, path)
+	result, err = IngestFile(t.Context(), db, path, func(string) string { return "docker" })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestIngestFile(t *testing.T) {
 	if _, err := file.Write(data); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := IngestFile(t.Context(), db, path); err != nil {
+	if _, err := IngestFile(t.Context(), db, path, func(string) string { return "docker" }); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := file.Write([]byte("\n")); err != nil {
@@ -109,7 +109,7 @@ func TestIngestFile(t *testing.T) {
 	if err := file.Close(); err != nil {
 		t.Fatal(err)
 	}
-	result, err = IngestFile(t.Context(), db, path)
+	result, err = IngestFile(t.Context(), db, path, func(string) string { return "docker" })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestIngestFile(t *testing.T) {
 	if err := fresh.Close(); err != nil {
 		t.Fatal(err)
 	}
-	result, err = IngestFile(t.Context(), db, path)
+	result, err = IngestFile(t.Context(), db, path, func(string) string { return "docker" })
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,24 +1,37 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { api, type RepositoriesResponse, type RepositoryDetailSummary } from './api'
+import { api, registryHost, type RepositoriesResponse, type RepositoryItem } from './api'
 import { toImageEntry } from './images'
 
+function legacyItems(data: RepositoriesResponse): RepositoryItem[] {
+  if (data.items?.length) return data.items
+  const details = new Map((data.details || []).map(item => [item.name, item]))
+  return (data.repositories || []).map((name) => {
+    const detail = details.get(name)
+    return {
+      id: `docker~${name}`,
+      source: 'docker',
+      sourceName: 'Docker Hub',
+      host: registryHost,
+      name,
+      pullName: name,
+      description: detail?.description || '',
+      category: 'docker',
+      website: detail?.website || '',
+      visible: detail?.visible ?? true,
+      hasReadme: detail?.hasReadme ?? false,
+    }
+  })
+}
+
 export function useCatalog(autoRefreshMs = 0) {
-  const names = ref<string[]>([])
-  const details = ref<Record<string, RepositoryDetailSummary>>({})
+  const items = ref<RepositoryItem[]>([])
   const loading = ref(true)
   const refreshing = ref(false)
   const failed = ref(false)
   const updatedAt = ref<number | null>(null)
-  const entries = computed(() => names.value.flatMap((name) => {
-    const detail = details.value[name]
-    if (detail && !detail.visible) return []
-    const entry = toImageEntry(name)
-    if (!detail) return [entry]
-    return [{
-      ...entry,
-      customDescription: detail.description || undefined,
-      hubUrl: detail.website || entry.hubUrl,
-    }]
+  const entries = computed(() => items.value.flatMap((item) => {
+    if (!item.visible) return []
+    return [toImageEntry(item)]
   }))
   let controller: AbortController | undefined
   let timer: ReturnType<typeof setInterval> | undefined
@@ -32,8 +45,7 @@ export function useCatalog(autoRefreshMs = 0) {
     try {
       const data = await api<RepositoriesResponse>('/repositories', { signal: controller.signal })
       if (request !== sequence) return
-      names.value = [...data.repositories].sort((a, b) => a.localeCompare(b))
-      details.value = Object.fromEntries((data.details || []).map(item => [item.name, item]))
+      items.value = legacyItems(data)
       failed.value = false
       updatedAt.value = Date.now()
     } catch (error) {
@@ -61,5 +73,5 @@ export function useCatalog(autoRefreshMs = 0) {
     if (timer) clearInterval(timer)
   })
 
-  return { names, details, entries, loading, refreshing, failed, updatedAt, refresh }
+  return { items, entries, loading, refreshing, failed, updatedAt, refresh }
 }

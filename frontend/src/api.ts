@@ -1,3 +1,25 @@
+export interface SourceInfo {
+  id: string
+  name: string
+  host: string
+  default: boolean
+}
+
+export interface RepositoryItem {
+  id: string
+  source: string
+  sourceName: string
+  host: string
+  name: string
+  pullName: string
+  description: string
+  category: string
+  website: string
+  visible: boolean
+  hasReadme: boolean
+  fileCount?: number
+}
+
 export interface RepositoryDetailSummary {
   name: string
   description: string
@@ -7,8 +29,11 @@ export interface RepositoryDetailSummary {
 }
 
 export interface RepositoriesResponse {
+  items: RepositoryItem[]
   repositories: string[]
   details?: RepositoryDetailSummary[]
+  sources?: SourceInfo[]
+  errors?: { source: string; error: string }[]
   total: number
 }
 
@@ -23,7 +48,9 @@ export interface RepositoryFile {
 }
 
 export interface RepositoryMetadata {
+  id: string
   name: string
+  source: string
   description: string
   readme: string
   website: string
@@ -32,7 +59,12 @@ export interface RepositoryMetadata {
 }
 
 export interface TagsResponse {
+  id: string
+  source: string
+  sourceName: string
+  host: string
   name: string
+  pullName: string
   tags: string[]
   metadata?: RepositoryMetadata
   files?: RepositoryFile[]
@@ -65,14 +97,18 @@ export interface AdminSession {
   csrf: string
 }
 
-export interface AdminRepositorySummary {
-  name: string
+export interface AdminRepositorySummary extends RepositoryItem {
   metadata: RepositoryMetadata
   fileCount: number
 }
 
 export interface AdminRepositoryDetail {
+  id: string
+  source: string
+  sourceName: string
+  host: string
   name: string
+  pullName: string
   tags: string[]
   metadata: RepositoryMetadata
   files: RepositoryFile[]
@@ -80,6 +116,7 @@ export interface AdminRepositoryDetail {
 
 export interface CacheJob {
   id: string
+  source: string
   name: string
   reference: string
   state: 'queued' | 'running' | 'success' | 'failed'
@@ -93,6 +130,7 @@ export interface CacheJob {
 
 export interface ImageRequestStat {
   repository: string
+  source: string
   reference: string
   count: number
   lastRequestedAt: string

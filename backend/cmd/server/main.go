@@ -3,13 +3,15 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -19,7 +21,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"hub.itstudio.club/backend/internal/admin"
-	"hub.itstudio.club/backend/internal/client"
+	"hub.itstudio.club/backend/internal/source"
 	"hub.itstudio.club/backend/internal/stats"
 	"hub.itstudio.club/backend/internal/store"
 )
@@ -37,21 +39,19 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	f, err := os.Open("config.yml")
+	sources, err := loadSources()
 	if err != nil {
-		log.Fatalf("open config: %v", err)
+		log.Fatalf("load sources: %v", err)
 	}
-	cfg, err := configuration.Parse(f)
-	if err != nil {
-		log.Fatalf("parse config: %v", err)
-	}
-	f.Close()
 
-	go runRegistry(ctx, cfg)
-	go runAdmin(ctx, cfg)
+	registries := startRegistries(ctx, sources)
+	go runAdmin(ctx, sources)
 
 	<-ctx.Done()
 	log.Println("Shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	registries.shutdown(shutdownCtx)
 }
 
 func databasePath() string {
@@ -103,28 +103,154 @@ func initAdminUser(username, password string) {
 	log.Printf("admin user %q created. password: %s", username, password)
 }
 
-func runRegistry(ctx context.Context, cfg *configuration.Configuration) {
-	reg, err := registry.NewRegistry(ctx, cfg)
-	if err != nil {
-		log.Fatalf("new registry: %v", err)
+// loadSources reads sources.yml. When it does not exist, the legacy config.yml
+// is converted into a single Docker Hub source so existing deployments keep
+// working without a configuration migration.
+func loadSources() (*source.Set, error) {
+	path := os.Getenv("SOURCES_CONFIG")
+	if path == "" {
+		path = "sources.yml"
 	}
-	log.Printf("registry listening on %s", cfg.HTTP.Addr)
-	if err := reg.ListenAndServe(); err != nil {
-		log.Fatalf("registry server: %v", err)
+	set, err := source.Load(path)
+	if err == nil {
+		return set, nil
+	}
+	if !os.IsNotExist(err) {
+		return nil, err
+	}
+	return legacySources()
+}
+
+func legacySources() (*source.Set, error) {
+	f, err := os.Open("config.yml")
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	cfg, err := configuration.Parse(f)
+	if err != nil {
+		return nil, err
+	}
+
+	root := ""
+	if params, ok := cfg.Storage["filesystem"]; ok {
+		if value, ok := params["rootdirectory"].(string); ok {
+			root = value
+		}
+	}
+	if root == "" {
+		return nil, errors.New("config.yml: storage.filesystem.rootdirectory is required")
+	}
+	remoteURL := cfg.Proxy.RemoteURL
+	if remoteURL == "" {
+		remoteURL = "https://registry-1.docker.io"
+	}
+	listen := cfg.HTTP.Addr
+	if listen == "" {
+		listen = "0.0.0.0:5000"
+	}
+	ttl := "168h"
+	if cfg.Proxy.TTL != nil {
+		if *cfg.Proxy.TTL == 0 {
+			ttl = "0"
+		} else {
+			ttl = cfg.Proxy.TTL.String()
+		}
+	}
+	host := os.Getenv("PUBLIC_REGISTRY_HOST")
+	if host == "" {
+		host = "hub.itstudio.club"
+	}
+	public := true
+	item := &source.Source{
+		ID:          "docker",
+		Name:        "Docker Hub",
+		Host:        host,
+		Default:     true,
+		RemoteURL:   remoteURL,
+		Username:    cfg.Proxy.Username,
+		Password:    cfg.Proxy.Password,
+		TTL:         ttl,
+		StorageRoot: root,
+		Listen:      listen,
+		AdminURL:    os.Getenv("REGISTRY_URL"),
+		Public:      &public,
+	}
+	if cfg.Proxy.Exec != nil {
+		item.CredentialHelper = cfg.Proxy.Exec.Command
+		if cfg.Proxy.Exec.Lifetime != nil {
+			item.CredentialLifetime = cfg.Proxy.Exec.Lifetime.String()
+		}
+	}
+	return source.NewSet([]*source.Source{item})
+}
+
+type registrySet struct {
+	mu    sync.Mutex
+	items map[string]*registry.Registry
+}
+
+func (r *registrySet) add(id string, reg *registry.Registry) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.items[id] = reg
+}
+
+func (r *registrySet) remove(id string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.items, id)
+}
+
+func (r *registrySet) shutdown(ctx context.Context) {
+	r.mu.Lock()
+	items := make(map[string]*registry.Registry, len(r.items))
+	for id, reg := range r.items {
+		items[id] = reg
+	}
+	r.mu.Unlock()
+	for id, reg := range items {
+		if err := reg.Shutdown(ctx); err != nil {
+			log.Printf("shutdown registry %s: %v", id, err)
+		}
 	}
 }
 
-func runAdmin(ctx context.Context, cfg *configuration.Configuration) {
-	dbPath := databasePath()
-
-	storageRoot := ""
-	if fsParams, ok := cfg.Storage["filesystem"]; ok {
-		if rootRaw, ok := fsParams["rootdirectory"]; ok {
-			if rootStr, ok := rootRaw.(string); ok {
-				storageRoot = rootStr
+// startRegistries starts one distribution instance per source. A source whose
+// upstream is unreachable must not prevent the other sources from starting; the
+// failed source is logged and stays unavailable until the next restart.
+func startRegistries(ctx context.Context, sources *source.Set) *registrySet {
+	set := &registrySet{items: make(map[string]*registry.Registry, len(sources.Sources))}
+	for _, item := range sources.Sources {
+		go func(item *source.Source) {
+			reg, err := newRegistry(ctx, item)
+			if err != nil {
+				log.Printf("registry %s unavailable: %v", item.ID, err)
+				return
 			}
-		}
+			set.add(item.ID, reg)
+			log.Printf("registry %s listening on %s (public %s)", item.ID, item.Listen, item.Host)
+			err = reg.ListenAndServe()
+			set.remove(item.ID)
+			if err != nil && !errors.Is(err, http.ErrServerClosed) && ctx.Err() == nil {
+				log.Printf("registry %s server: %v", item.ID, err)
+			}
+		}(item)
 	}
+	return set
+}
+
+func newRegistry(ctx context.Context, item *source.Source) (reg *registry.Registry, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("initialize registry: %v", recovered)
+		}
+	}()
+	return registry.NewRegistry(ctx, item.DistributionConfig())
+}
+
+func runAdmin(ctx context.Context, sources *source.Set) {
+	dbPath := databasePath()
 
 	db, err := openDatabase(dbPath)
 	if err != nil {
@@ -144,25 +270,29 @@ func runAdmin(ctx context.Context, cfg *configuration.Configuration) {
 		}
 		statsInterval = parsed
 	}
-	go stats.Run(ctx, db, accessLogPath, statsInterval)
+	resolveSource := func(host string) string {
+		if item := sources.ByHost(host); item != nil {
+			return item.ID
+		}
+		if sources.Default != nil {
+			return sources.Default.ID
+		}
+		return ""
+	}
+	go stats.Run(ctx, db, accessLogPath, statsInterval, resolveSource)
 
 	uploadDir := os.Getenv("UPLOAD_DIR")
 	if uploadDir == "" {
 		uploadDir = filepath.Join(filepath.Dir(dbPath), "uploads")
 	}
 
-	registryURL := strings.TrimRight(os.Getenv("REGISTRY_URL"), "/")
-	if registryURL == "" {
-		registryURL = "http://127.0.0.1:5000"
-	}
 	adminAddr := os.Getenv("ADMIN_ADDR")
 	if adminAddr == "" {
 		adminAddr = ":8080"
 	}
-	regClient := client.NewRegistryClient(registryURL)
 	srv := &http.Server{
 		Addr:    adminAddr,
-		Handler: admin.NewServer(regClient, db, storageRoot, uploadDir).Handler(),
+		Handler: admin.NewServer(sources, db, uploadDir).Handler(),
 	}
 
 	go func() {

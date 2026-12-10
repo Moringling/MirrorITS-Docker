@@ -48,7 +48,7 @@ npm run build
 1. 提供 `dist/` 下的静态文件；
 2. 将 `/api/` 反向代理到 Go 管理 API；
 3. 将 `/status`、`/announcements`、`/help/`、`/admin` 等前端路由回退到 `index.html`；
-4. 如需直接在本域名拉取镜像，将 `/v2/` 反向代理到 Registry（默认 `127.0.0.1:5000`）；
+4. 将 apex 的 `/v2/` 代理到 Docker Hub 实例，并为每个上游子域名配置独立的 `server`，代理到各自的 Registry 内部端口；
 5. `/api/` 需要允许补充文件上传，示例中设置了 200 MB 请求体上限。
 
 Nginx 示例：
@@ -71,11 +71,13 @@ server {
     }
 
     location /v2/ {
-        proxy_pass http://127.0.0.1:5000;
+        proxy_pass http://127.0.0.1:5001;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_request_buffering off;
+        proxy_buffering off;
         client_max_body_size 0;
     }
 
@@ -83,9 +85,28 @@ server {
         try_files $uri $uri/ /index.html;
     }
 }
+
+# 其他源站子域名只代理 /v2/，例如 GHCR：
+server {
+    listen 443 ssl http2;
+    server_name ghcr.hub.itstudio.club;
+    # ssl_certificate / ssl_certificate_key 使用包含 *.hub.itstudio.club 的证书
+
+    location /v2/ {
+        proxy_pass http://127.0.0.1:5002;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        client_max_body_size 0;
+    }
+    location / { return 404; }
+}
 ```
 
-如果前端与 Registry 使用不同域名，请通过 `VITE_REGISTRY_HOST` 指定实际用于镜像拉取的地址，并在对应域名下将 `/v2/` 代理到 Registry。
+前端不再依赖单一的 `VITE_REGISTRY_HOST` 来生成 pull 命令；每个镜像的源站域名由后端 `/api/v1/repositories` 返回，`VITE_REGISTRY_HOST` 只作为 Docker Hub 的兜底默认值。
 
 ## 管理后台
 
@@ -109,7 +130,7 @@ go run ./cmd/server -init-admin admin
 - 查看镜像/标签请求统计。
 - 查看登录、公告、镜像、标签、缓存和补充文件等操作记录，支持分页。
 
-补充文件默认保存在数据库文件同级的 `uploads/` 目录，可通过 `UPLOAD_DIR` 覆盖；迁移目录默认是 `../migrations`，可通过 `MIGRATIONS_DIR` 覆盖。管理 API 默认监听 `:8080`，Registry 默认地址为 `http://127.0.0.1:5000`，可分别通过 `ADMIN_ADDR`、`REGISTRY_URL` 覆盖。管理接口使用 HttpOnly 会话 Cookie 和 `X-CSRF-Token` 校验写请求；部署在 HTTPS 反向代理后请保留 `X-Forwarded-Proto` 头。
+补充文件默认保存在数据库文件同级的 `uploads/` 目录，可通过 `UPLOAD_DIR` 覆盖；迁移目录默认是 `../migrations`，可通过 `MIGRATIONS_DIR` 覆盖。管理 API 默认监听 `:8080`，可通过 `ADMIN_ADDR` 覆盖。各源站的 Registry 内部地址由 `backend/sources.yml` 的 `listen` 配置；旧 `config.yml` 回退模式仍可使用 `REGISTRY_URL`。管理接口使用 HttpOnly 会话 Cookie 和 `X-CSRF-Token` 校验写请求；部署在 HTTPS 反向代理后请保留 `X-Forwarded-Proto` 头。
 
 ## 维护公告与镜像信息
 
@@ -123,7 +144,7 @@ go run ./cmd/server -init-admin admin
 - 操作记录：`migrations/0005_audit.sql`，公开管理接口为 `GET /api/v1/admin/audit?page=1`。
 - 使用帮助页面：`migrations/0006_site_pages.sql`；公开接口为 `GET /api/v1/pages/help`，管理接口为 `GET/PUT /api/v1/admin/pages/help`。
 - 常见镜像描述：`src/images.ts`。
-- 默认镜像拉取地址：`.env` 中的 `VITE_REGISTRY_HOST`，或直接修改 `src/api.ts` 中的默认值。
+- Docker Hub 兜底拉取地址：`.env` 中的 `VITE_REGISTRY_HOST`，或直接修改 `src/api.ts` 中的默认值；其他源站地址由后端返回。
 
 ## 目录结构
 

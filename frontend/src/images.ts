@@ -1,5 +1,12 @@
+import type { RepositoryItem } from './api'
+
 export interface ImageEntry {
+  id: string
   name: string
+  pullName: string
+  source: string
+  sourceName: string
+  host: string
   displayName: string
   shortName: string
   namespace: string
@@ -59,21 +66,46 @@ const descriptionKeys: Record<string, string> = {
   'kube-state-metrics': 'kubeStateMetrics',
 }
 
-export function toImageEntry(name: string): ImageEntry {
-  const segments = name.split('/').filter(Boolean)
-  const shortName = segments[segments.length - 1] || name
-  const official = segments.length === 1 || segments[0].toLowerCase() === 'library'
+function sourceUrl(item: RepositoryItem): string {
+  if (item.website) return item.website
+  const name = item.name
+  switch (item.source) {
+    case 'docker':
+      return item.name.startsWith('library/') || !item.name.includes('/')
+        ? `https://hub.docker.com/_/${encodeURIComponent(item.name.split('/').pop() || item.name)}`
+        : `https://hub.docker.com/r/${name}`
+    case 'ghcr':
+      return `https://github.com/${name}`
+    case 'quay':
+      return `https://quay.io/repository/${name}`
+    case 'gcr':
+      return `https://console.cloud.google.com/gcr/images/${name.split('/')[0]}/GLOBAL/${name.split('/').slice(1).join('/')}`
+    case 'k8s':
+      return 'https://kubernetes.io/docs/concepts/containers/images/'
+    default:
+      return item.website || `https://${item.host}/${name}`
+  }
+}
+
+export function toImageEntry(item: RepositoryItem): ImageEntry {
+  const segments = item.name.split('/').filter(Boolean)
+  const shortName = segments[segments.length - 1] || item.name
+  const official = item.source === 'docker' && (segments.length === 1 || segments[0].toLowerCase() === 'library')
   const normalized = shortName.toLowerCase()
   return {
-    name,
-    displayName: official ? shortName : name,
+    id: item.id,
+    name: item.name,
+    pullName: item.pullName,
+    source: item.source,
+    sourceName: item.sourceName,
+    host: item.host,
+    displayName: official ? shortName : item.name,
     shortName,
     namespace: segments.length > 1 ? segments[0] : 'library',
     official,
     descriptionKey: descriptionKeys[normalized] || 'generic',
-    hubUrl: official
-      ? `https://hub.docker.com/_/${encodeURIComponent(shortName)}`
-      : `https://hub.docker.com/r/${name}`,
+    customDescription: item.description || undefined,
+    hubUrl: sourceUrl(item),
   }
 }
 

@@ -9,7 +9,7 @@ import {
   api, ApiError, jsonBody, repositoryPath, setSession,
   type AdminRepositoryDetail, type AdminRepositorySummary, type AdminSession,
   type Announcement, type AuditPage, type CacheJob, type ImageRequestStatsResponse,
-  type RepositoryFile, type RepositoryMetadata, type SitePage,
+  type RepositoryFile, type RepositoryMetadata, type SitePage, type SourceInfo,
 } from '../api'
 import MarkdownContent from './MarkdownContent.vue'
 
@@ -25,8 +25,9 @@ const tab = ref<AdminTab>('images')
 const credentials = reactive({ username: '', password: '' })
 
 const repositories = ref<AdminRepositorySummary[]>([])
+const sources = ref<SourceInfo[]>([])
 const repositorySearch = ref('')
-const selectedName = ref('')
+const selectedID = ref('')
 const detail = ref<AdminRepositoryDetail | null>(null)
 const metadata = ref<RepositoryMetadata | null>(null)
 const tagSource = ref('')
@@ -37,10 +38,11 @@ const uploading = ref(false)
 
 const addImageOpen = ref(false)
 const newImage = reactive({
-  name: '', tag: 'latest', description: '', website: '', visible: true,
+  source: '', name: '', tag: 'latest', description: '', website: '', visible: true,
 })
 const newImageJob = ref<CacheJob | null>(null)
-const newImageName = ref('')
+const newImageID = ref('')
+const newImageDisplay = ref('')
 
 const statsData = ref<ImageRequestStatsResponse | null>(null)
 const statsDays = ref(7)
@@ -64,7 +66,13 @@ let addTimer: ReturnType<typeof setInterval> | undefined
 const filteredRepositories = computed(() => {
   const query = repositorySearch.value.trim().toLowerCase()
   if (!query) return repositories.value
-  return repositories.value.filter(item => item.name.toLowerCase().includes(query))
+  return repositories.value.filter(item =>
+    `${item.name} ${item.source} ${item.sourceName}`.toLowerCase().includes(query),
+  )
+})
+const addImagePlaceholder = computed(() => {
+  const source = newImage.source || sources.value.find(item => item.default)?.id || 'docker'
+  return source === 'docker' ? 'library/nginx' : 'owner/image'
 })
 const sortedArticles = computed(() => [...articles.value].sort((a, b) => {
   if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
@@ -95,6 +103,8 @@ function message(value: unknown) {
       'image name is required': t('admin.errors.nameRequired'),
       'invalid repository name': t('admin.errors.invalidName'),
       'invalid tag': t('admin.errors.invalidTag'),
+      'unknown source': t('admin.errors.invalidSource'),
+      'no default source configured': t('admin.errors.invalidSource'),
       'website must be an http(s) URL': t('admin.errors.invalidWebsite'),
     }
     if (errors[value.code]) return errors[value.code]
@@ -156,22 +166,29 @@ async function loadTab(value: AdminTab) {
 }
 
 async function loadRepositories() {
-  const data = await api<{ repositories: AdminRepositorySummary[] }>('/admin/repositories')
-  repositories.value = data.repositories
-  if (selectedName.value && repositories.value.some(item => item.name === selectedName.value)) {
-    await openRepository(selectedName.value)
+  const [data, sourceData] = await Promise.all([
+    api<{ items?: AdminRepositorySummary[]; repositories: AdminRepositorySummary[] }>('/admin/repositories'),
+    api<{ sources: SourceInfo[] }>('/admin/sources'),
+  ])
+  repositories.value = data.items?.length ? data.items : data.repositories
+  sources.value = sourceData.sources
+  if (!newImage.source) {
+    newImage.source = sources.value.find(item => item.default)?.id || sources.value[0]?.id || ''
+  }
+  if (selectedID.value && repositories.value.some(item => item.id === selectedID.value)) {
+    await openRepository(selectedID.value)
   } else if (repositories.value[0]) {
-    await openRepository(repositories.value[0].name)
+    await openRepository(repositories.value[0].id)
   } else {
-    selectedName.value = ''
+    selectedID.value = ''
     detail.value = null
     metadata.value = null
   }
 }
 
-async function openRepository(name: string) {
-  const data = await api<AdminRepositoryDetail>(`/admin/repositories/${repositoryPath(name)}`)
-  selectedName.value = name
+async function openRepository(id: string) {
+  const data = await api<AdminRepositoryDetail>(`/admin/repositories/${repositoryPath(id)}`)
+  selectedID.value = id
   detail.value = data
   metadata.value = clone(data.metadata)
   tagSource.value = data.tags[0] || ''
@@ -185,9 +202,13 @@ function filterDescription(item: AdminRepositorySummary) {
   return item.metadata.description || ''
 }
 
+function sourceLabel(id: string) {
+  return sources.value.find(item => item.id === id)?.name || id
+}
+
 async function saveMetadata() {
   if (!detail.value || !metadata.value) return
-  const saved = await api<RepositoryMetadata>(`/admin/repositories/${repositoryPath(detail.value.name)}`, {
+  const saved = await api<RepositoryMetadata>(`/admin/repositories/${repositoryPath(detail.value.id)}`, {
     method: 'PUT',
     body: jsonBody({
       description: metadata.value.description,
@@ -198,14 +219,14 @@ async function saveMetadata() {
   })
   metadata.value = clone(saved)
   detail.value.metadata = saved
-  const row = repositories.value.find(item => item.name === detail.value?.name)
+  const row = repositories.value.find(item => item.id === detail.value?.id)
   if (row) row.metadata = saved
   notice.value = t('admin.saved')
 }
 
 async function createTag() {
   if (!detail.value || !tagSource.value.trim() || !tagTarget.value.trim()) return
-  const result = await api<{ name: string; tags: string[] }>(`/admin/tags/${repositoryPath(detail.value.name)}`, {
+  const result = await api<{ name: string; tags: string[] }>(`/admin/tags/${repositoryPath(detail.value.id)}`, {
     method: 'POST',
     body: jsonBody({ source: tagSource.value.trim(), target: tagTarget.value.trim() }),
   })
@@ -218,15 +239,15 @@ async function createTag() {
 function deleteTag(tag: string) {
   if (!detail.value) return
   void ask(t('admin.images.deleteTagConfirm', { tag }), async () => {
-    await api(`/admin/tags/${repositoryPath(detail.value!.name)}?tag=${encodeURIComponent(tag)}`, { method: 'DELETE' })
-    await openRepository(detail.value!.name)
+    await api(`/admin/tags/${repositoryPath(detail.value!.id)}?tag=${encodeURIComponent(tag)}`, { method: 'DELETE' })
+    await openRepository(detail.value!.id)
     notice.value = t('admin.images.tagDeleted')
   })
 }
 
 async function startCache() {
   if (!detail.value || !cacheTag.value) return
-  const job = await api<CacheJob>(`/admin/cache/${repositoryPath(detail.value.name)}`, {
+  const job = await api<CacheJob>(`/admin/cache/${repositoryPath(detail.value.id)}`, {
     method: 'POST',
     body: jsonBody({ tag: cacheTag.value }),
   })
@@ -252,13 +273,15 @@ async function pollCache(id: string) {
 
 function openAddImage() {
   addImageOpen.value = true
+  newImage.source = sources.value.find(item => item.default)?.id || sources.value[0]?.id || ''
   newImage.name = ''
   newImage.tag = 'latest'
   newImage.description = ''
   newImage.website = ''
   newImage.visible = true
   newImageJob.value = null
-  newImageName.value = ''
+  newImageID.value = ''
+  newImageDisplay.value = ''
   error.value = ''
   notice.value = ''
   stopAddTimer()
@@ -279,6 +302,8 @@ function stopAddTimer() {
 async function createImage() {
   if (!newImage.name.trim() || addRunning.value) return
   const result = await api<{
+    id: string
+    source: string
     name: string
     tag: string
     metadata: RepositoryMetadata
@@ -286,6 +311,7 @@ async function createImage() {
   }>('/admin/repositories', {
     method: 'POST',
     body: jsonBody({
+      source: newImage.source,
       name: newImage.name.trim(),
       tag: newImage.tag.trim() || 'latest',
       description: newImage.description,
@@ -293,7 +319,8 @@ async function createImage() {
       visible: newImage.visible,
     }),
   })
-  newImageName.value = result.name
+  newImageID.value = result.id
+  newImageDisplay.value = result.name
   newImageJob.value = result.job
   notice.value = t('admin.images.addStarted', { name: result.name, tag: result.tag })
   stopAddTimer()
@@ -307,10 +334,10 @@ async function pollNewImage(id: string) {
     if (job.state === 'success') {
       stopAddTimer()
       await loadRepositories()
-      await openRepository(newImageName.value)
+      await openRepository(newImageID.value)
       addImageOpen.value = false
       newImageJob.value = null
-      notice.value = t('admin.images.imageAdded', { name: newImageName.value })
+      notice.value = t('admin.images.imageAdded', { name: newImageDisplay.value })
     } else if (job.state === 'failed') {
       stopAddTimer()
       error.value = job.error || t('admin.images.cacheFailed')
@@ -323,10 +350,11 @@ async function pollNewImage(id: string) {
 
 function deleteImage() {
   if (!detail.value) return
+  const id = detail.value.id
   const name = detail.value.name
   void ask(t('admin.images.deleteImageConfirm', { name }), async () => {
-    await api(`/admin/repositories/${repositoryPath(name)}`, { method: 'DELETE' })
-    selectedName.value = ''
+    await api(`/admin/repositories/${repositoryPath(id)}`, { method: 'DELETE' })
+    selectedID.value = ''
     detail.value = null
     metadata.value = null
     await loadRepositories()
@@ -343,12 +371,12 @@ async function uploadFile(event: Event) {
   try {
     const form = new FormData()
     form.append('file', file)
-    await api<RepositoryFile>(`/admin/files/${repositoryPath(detail.value.name)}`, {
+    await api<RepositoryFile>(`/admin/files/${repositoryPath(detail.value.id)}`, {
       method: 'POST',
       body: form,
     })
     input.value = ''
-    await openRepository(detail.value.name)
+    await openRepository(detail.value.id)
     notice.value = t('admin.saved')
   } catch (value) {
     error.value = message(value)
@@ -360,8 +388,8 @@ async function uploadFile(event: Event) {
 function deleteFile(file: RepositoryFile) {
   if (!detail.value) return
   void ask(t('admin.images.deleteFileConfirm', { name: file.originalName }), async () => {
-    await api(`/admin/files/${repositoryPath(detail.value!.name)}?id=${file.id}`, { method: 'DELETE' })
-    await openRepository(detail.value!.name)
+    await api(`/admin/files/${repositoryPath(detail.value!.id)}?id=${file.id}`, { method: 'DELETE' })
+    await openRepository(detail.value!.id)
     notice.value = t('admin.images.fileDeleted')
   })
 }
@@ -566,8 +594,13 @@ onBeforeUnmount(() => {
           <p class="admin-hint">{{ t('admin.images.addHint') }}</p>
           <form class="admin-form" @submit.prevent="run(createImage)">
             <div class="admin-columns">
+              <label>{{ t('admin.images.source') }}
+                <select v-model="newImage.source" :disabled="addRunning">
+                  <option v-for="source in sources" :key="source.id" :value="source.id">{{ source.name }}</option>
+                </select>
+              </label>
               <label>{{ t('admin.images.imageName') }}
-                <input v-model="newImage.name" required maxlength="255" placeholder="library/nginx" :disabled="addRunning" />
+                <input v-model="newImage.name" required maxlength="255" :placeholder="addImagePlaceholder" :disabled="addRunning" />
               </label>
               <label>{{ t('admin.images.imageTag') }}
                 <input v-model="newImage.tag" required maxlength="128" pattern="[A-Za-z0-9_][A-Za-z0-9_.-]*" :disabled="addRunning" />
@@ -602,13 +635,14 @@ onBeforeUnmount(() => {
             </div>
             <button
               v-for="item in filteredRepositories"
-              :key="item.name"
+              :key="item.id"
               type="button"
               class="admin-repo-item"
-              :class="{ active: selectedName === item.name }"
-              @click="run(() => openRepository(item.name))"
+              :class="{ active: selectedID === item.id }"
+              @click="run(() => openRepository(item.id))"
             >
               <span class="admin-repo-name">{{ item.name }}</span>
+              <span v-if="item.source !== 'docker'" class="source-badge" :title="item.host">{{ item.sourceName }}</span>
               <span v-if="item.fileCount" class="admin-repo-meta">{{ item.fileCount }} {{ t('admin.images.files') }}</span>
               <small v-if="filterDescription(item)">{{ filterDescription(item) }}</small>
             </button>
@@ -619,7 +653,7 @@ onBeforeUnmount(() => {
             <header class="admin-repo-header">
               <div>
                 <h2>{{ detail.name }}</h2>
-                <p>{{ t('admin.images.tags') }}: {{ detail.tags.length }} · {{ detail.files.length }} {{ t('admin.images.files') }}</p>
+                <p><span v-if="detail.source !== 'docker'" class="source-badge">{{ detail.sourceName }}</span> {{ t('admin.images.tags') }}: {{ detail.tags.length }} · {{ detail.files.length }} {{ t('admin.images.files') }}</p>
               </div>
               <div class="admin-actions">
                 <button type="button" class="danger" :disabled="busy" @click="deleteImage"><Trash2 :size="15" aria-hidden="true" />{{ t('admin.images.deleteImage') }}</button>
@@ -688,7 +722,7 @@ onBeforeUnmount(() => {
               <ul v-if="detail.files.length" class="admin-file-list">
                 <li v-for="file in detail.files" :key="file.id">
                   <FileText :size="16" aria-hidden="true" />
-                  <a :href="`/api/v1/files/${repositoryPath(detail.name)}?id=${file.id}`" target="_blank" rel="noopener noreferrer">{{ file.originalName }}</a>
+                  <a :href="`/api/v1/files/${repositoryPath(detail.id)}?id=${file.id}`" target="_blank" rel="noopener noreferrer">{{ file.originalName }}</a>
                   <small>{{ fileSize(file.sizeBytes) }}</small>
                   <button type="button" :title="t('admin.images.delete')" :disabled="busy" @click="deleteFile(file)"><Trash2 :size="14" aria-hidden="true" /></button>
                 </li>
@@ -811,8 +845,11 @@ onBeforeUnmount(() => {
             <table>
               <thead><tr><th>{{ t('admin.stats.repository') }}</th><th>{{ t('admin.stats.reference') }}</th><th>{{ t('admin.stats.count') }}</th><th>{{ t('admin.stats.lastRequested') }}</th></tr></thead>
               <tbody>
-                <tr v-for="item in statsData.stats" :key="`${item.repository}:${item.reference}`">
-                  <td class="admin-repo-name">{{ item.repository }}</td>
+                <tr v-for="item in statsData.stats" :key="`${item.source}:${item.repository}:${item.reference}`">
+                  <td class="admin-repo-name">
+                    <span v-if="item.source && item.source !== 'docker'" class="source-badge">{{ sourceLabel(item.source) }}</span>
+                    {{ item.repository }}
+                  </td>
                   <td class="admin-stat-tag">{{ item.reference }}</td>
                   <td>{{ item.count.toLocaleString() }}</td>
                   <td>{{ formatDate(item.lastRequestedAt) }}</td>

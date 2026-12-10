@@ -5,6 +5,7 @@
 .env.*
 !.env.example
 backend/config.yml
+backend/sources.yml
 
 go.work
 go.work.sum

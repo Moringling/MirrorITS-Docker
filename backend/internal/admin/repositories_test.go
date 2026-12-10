@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"hub.itstudio.club/backend/internal/source"
 	"hub.itstudio.club/backend/internal/store"
 )
 
@@ -25,6 +26,8 @@ func loginForTest(t *testing.T, handler http.Handler) (SessionInfo, *http.Cookie
 }
 
 func TestNormalizeImageName(t *testing.T) {
+	sources := testSources(t)
+	docker := sources.ByID("docker")
 	valid := map[string]string{
 		"nginx":                    "library/nginx",
 		"docker.io/library/nginx":  "library/nginx",
@@ -34,7 +37,7 @@ func TestNormalizeImageName(t *testing.T) {
 		"my__org/my_image":         "my__org/my_image",
 	}
 	for input, want := range valid {
-		got, err := normalizeImageName(input)
+		got, err := normalizeImageName(docker, input)
 		if err != nil {
 			t.Fatalf("normalize %q: %v", input, err)
 		}
@@ -43,8 +46,31 @@ func TestNormalizeImageName(t *testing.T) {
 		}
 	}
 	for _, input := range []string{"", "nginx:latest", "../nginx", "bad//name", "UPPER CASE"} {
-		if _, err := normalizeImageName(input); err == nil {
+		if _, err := normalizeImageName(docker, input); err == nil {
 			t.Fatalf("normalize %q should fail", input)
+		}
+	}
+}
+
+func TestNormalizeNonDockerSource(t *testing.T) {
+	public := true
+	set, err := source.NewSet([]*source.Source{
+		{ID: "docker", Host: "hub.test", Default: true, RemoteURL: "https://registry-1.docker.io", TTL: "168h", StorageRoot: "/tmp/docker", Listen: "127.0.0.1:1", Public: &public},
+		{ID: "ghcr", Host: "ghcr.hub.test", RemoteURL: "https://ghcr.io", TTL: "168h", StorageRoot: "/tmp/ghcr", Listen: "127.0.0.1:2", Public: &public},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ghcr := set.ByID("ghcr")
+	for input, want := range map[string]string{
+		"ghcr.io/owner/image":         "owner/image",
+		"https://ghcr.io/owner/image": "owner/image",
+		"ghcr/owner/image":            "owner/image",
+		"owner/image":                 "owner/image",
+	} {
+		got, err := normalizeImageName(ghcr, input)
+		if err != nil || got != want {
+			t.Fatalf("normalize %q = %q (%v), want %q", input, got, err, want)
 		}
 	}
 }
@@ -65,6 +91,8 @@ func TestCreateRepository(t *testing.T) {
 		t.Fatalf("create repository: %d %s", rec.Code, rec.Body.String())
 	}
 	var body struct {
+		ID       string                   `json:"id"`
+		Source   string                   `json:"source"`
 		Name     string                   `json:"name"`
 		Tag      string                   `json:"tag"`
 		Metadata store.RepositoryMetadata `json:"metadata"`
@@ -73,17 +101,17 @@ func TestCreateRepository(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.Name != "library/nginx" || body.Tag != "latest" {
+	if body.ID != "docker~library/nginx" || body.Source != "docker" || body.Name != "library/nginx" || body.Tag != "latest" {
 		t.Fatalf("unexpected repository: %+v", body)
 	}
 	if body.Metadata.Description != "fast web server" || body.Metadata.Category != "docker" || !body.Metadata.Visible {
 		t.Fatalf("unexpected metadata: %+v", body.Metadata)
 	}
-	if body.Job.ID == "" || body.Job.Name != "library/nginx" || body.Job.Reference != "latest" {
+	if body.Job.ID == "" || body.Job.Source != "docker" || body.Job.Name != "library/nginx" || body.Job.Reference != "latest" {
 		t.Fatalf("unexpected cache job: %+v", body.Job)
 	}
 
-	saved, ok, err := store.GetRepositoryMetadata(t.Context(), srv.db, "library/nginx")
+	saved, ok, err := store.GetRepositoryMetadata(t.Context(), srv.db, "docker~library/nginx")
 	if err != nil {
 		t.Fatal(err)
 	}

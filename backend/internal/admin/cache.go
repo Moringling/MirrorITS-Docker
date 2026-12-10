@@ -7,10 +7,13 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"hub.itstudio.club/backend/internal/source"
 )
 
 type CacheJob struct {
 	ID         string `json:"id"`
+	Source     string `json:"source"`
 	Name       string `json:"name"`
 	Reference  string `json:"reference"`
 	State      string `json:"state"`
@@ -23,8 +26,8 @@ type CacheJob struct {
 }
 
 func (s *Server) startCache(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("name")
-	if err := validateRepoName(name); err != nil {
+	item, repo, key, err := s.resolveRepo(r)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
@@ -41,25 +44,26 @@ func (s *Server) startCache(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	job, err := s.enqueueCache(name, tag)
+	job, err := s.enqueueCache(item, repo, tag)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	s.audit(r, "cache_start", name+":"+tag, "submitted")
+	s.audit(r, "cache_start", key+":"+tag, "submitted")
 	writeJSON(w, http.StatusAccepted, job)
 }
 
 // enqueueCache registers a cache job and starts fetching the image in the
 // background. It is shared by the cache endpoint and the "add image" endpoint.
-func (s *Server) enqueueCache(name, tag string) (CacheJob, error) {
+func (s *Server) enqueueCache(item *source.Source, repo, tag string) (CacheJob, error) {
 	id, err := randomToken()
 	if err != nil {
 		return CacheJob{}, err
 	}
 	job := &CacheJob{
 		ID:        id,
-		Name:      name,
+		Source:    item.ID,
+		Name:      repo,
 		Reference: tag,
 		State:     "queued",
 		Message:   "queued",
@@ -69,24 +73,27 @@ func (s *Server) enqueueCache(name, tag string) (CacheJob, error) {
 	s.cacheJobs[id] = job
 	s.cacheMu.Unlock()
 
-	go s.runCacheJob(id, name, tag)
+	go s.runCacheJob(id, item, repo, tag)
 	return s.cacheSnapshot(id), nil
 }
 
-func (s *Server) runCacheJob(id, name, tag string) {
+func (s *Server) runCacheJob(id string, item *source.Source, repo, tag string) {
 	s.updateCacheJob(id, func(job *CacheJob) {
 		job.State = "running"
 		job.Message = "fetching manifest"
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
 	defer cancel()
-	err := s.reg.CacheImage(ctx, name, tag, func(done, total int64, message string) {
-		s.updateCacheJob(id, func(job *CacheJob) {
-			job.DoneBytes = done
-			job.TotalBytes = total
-			job.Message = message
+	reg, _, err := s.client(item.ID)
+	if err == nil {
+		err = reg.CacheImage(ctx, repo, tag, func(done, total int64, message string) {
+			s.updateCacheJob(id, func(job *CacheJob) {
+				job.DoneBytes = done
+				job.TotalBytes = total
+				job.Message = message
+			})
 		})
-	})
+	}
 	s.updateCacheJob(id, func(job *CacheJob) {
 		job.FinishedAt = time.Now().UnixMilli()
 		if err != nil {

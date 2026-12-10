@@ -20,6 +20,7 @@ import (
 // accessEntry mirrors the JSON fields emitted by the mirror_json log format.
 type accessEntry struct {
 	Time   string `json:"time"`
+	Host   string `json:"host"`
 	Method string `json:"method"`
 	URI    string `json:"uri"`
 	Status int    `json:"status"`
@@ -43,13 +44,13 @@ var digestReferencePattern = regexp.MustCompile(`^(?:sha256|sha512)[:-][a-f0-9]{
 
 // Run periodically imports new access-log lines into the database. A first
 // pass runs immediately so a restart does not have to wait for the interval.
-func Run(ctx context.Context, db *sql.DB, path string, interval time.Duration) {
+func Run(ctx context.Context, db *sql.DB, path string, interval time.Duration, resolveSource func(string) string) {
 	if interval <= 0 {
 		interval = 24 * time.Hour
 	}
 	log.Printf("stats: polling %s every %s", path, interval)
 	ingest := func() {
-		result, err := IngestFile(ctx, db, path)
+		result, err := IngestFile(ctx, db, path, resolveSource)
 		if err != nil {
 			if ctx.Err() == nil {
 				log.Printf("stats: ingest %s: %v", path, err)
@@ -75,7 +76,7 @@ func Run(ctx context.Context, db *sql.DB, path string, interval time.Duration) {
 
 // IngestFile reads complete new lines from the log and stores aggregated
 // per-image/per-tag counters. A partial final line is left for the next run.
-func IngestFile(ctx context.Context, db *sql.DB, path string) (Result, error) {
+func IngestFile(ctx context.Context, db *sql.DB, path string, resolveSource func(string) string) (Result, error) {
 	f, err := os.Open(path)
 	if os.IsNotExist(err) {
 		return Result{}, nil
@@ -111,7 +112,7 @@ func IngestFile(ctx context.Context, db *sql.DB, path string) (Result, error) {
 			if oldInfo, statErr := os.Stat(path + ".1"); statErr == nil &&
 				(oldInfo.Size() >= cursor.Offset) &&
 				(cursor.Inode == 0 || fileInode(oldInfo) == cursor.Inode) {
-				consumed, lines, skipped, parseErr := parseFile(ctx, path+".1", cursor.Offset, counts)
+				consumed, lines, skipped, parseErr := parseFile(ctx, path+".1", cursor.Offset, counts, resolveSource)
 				if parseErr != nil {
 					return result, parseErr
 				}
@@ -126,7 +127,7 @@ func IngestFile(ctx context.Context, db *sql.DB, path string) (Result, error) {
 		}
 	}
 
-	consumed, lines, skipped, err := parseReader(ctx, f, offset, counts)
+	consumed, lines, skipped, err := parseReader(ctx, f, offset, counts, resolveSource)
 	if err != nil {
 		return result, err
 	}
@@ -150,16 +151,16 @@ func IngestFile(ctx context.Context, db *sql.DB, path string) (Result, error) {
 	return result, nil
 }
 
-func parseFile(ctx context.Context, path string, offset int64, counts map[statKey]*store.ImageRequestCount) (int64, int, int, error) {
+func parseFile(ctx context.Context, path string, offset int64, counts map[statKey]*store.ImageRequestCount, resolveSource func(string) string) (int64, int, int, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return offset, 0, 0, err
 	}
 	defer f.Close()
-	return parseReader(ctx, f, offset, counts)
+	return parseReader(ctx, f, offset, counts, resolveSource)
 }
 
-func parseReader(ctx context.Context, f *os.File, offset int64, counts map[statKey]*store.ImageRequestCount) (int64, int, int, error) {
+func parseReader(ctx context.Context, f *os.File, offset int64, counts map[statKey]*store.ImageRequestCount, resolveSource func(string) string) (int64, int, int, error) {
 	if _, err := f.Seek(offset, io.SeekStart); err != nil {
 		return offset, 0, 0, err
 	}
@@ -171,7 +172,7 @@ func parseReader(ctx context.Context, f *os.File, offset int64, counts map[statK
 		if strings.HasSuffix(line, "\n") {
 			consumed += int64(len(line))
 			lines++
-			item, ok := parseManifestRequest(strings.TrimSpace(line))
+			item, ok := parseManifestRequest(strings.TrimSpace(line), resolveSource)
 			if !ok {
 				skipped++
 			} else {
@@ -201,7 +202,7 @@ func parseReader(ctx context.Context, f *os.File, offset int64, counts map[statK
 	}
 }
 
-func parseManifestRequest(line string) (store.ImageRequestCount, bool) {
+func parseManifestRequest(line string, resolveSource func(string) string) (store.ImageRequestCount, bool) {
 	var entry accessEntry
 	if err := json.Unmarshal([]byte(line), &entry); err != nil {
 		return store.ImageRequestCount{}, false
@@ -234,8 +235,14 @@ func parseManifestRequest(line string) (store.ImageRequestCount, bool) {
 		return store.ImageRequestCount{}, false
 	}
 	requestTime = requestTime.UTC()
+	sourceID := "docker"
+	if resolveSource != nil {
+		if resolved := resolveSource(entry.Host); resolved != "" {
+			sourceID = resolved
+		}
+	}
 	return store.ImageRequestCount{
-		Repository:      repository,
+		Repository:      sourceID + "~" + repository,
 		Reference:       reference,
 		Date:            requestTime.Format("2006-01-02"),
 		Count:           1,

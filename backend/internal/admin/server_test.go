@@ -9,9 +9,30 @@ import (
 	"strings"
 	"testing"
 
-	"hub.itstudio.club/backend/internal/client"
+	"hub.itstudio.club/backend/internal/source"
 	"hub.itstudio.club/backend/internal/store"
 )
+
+func testSources(t *testing.T) *source.Set {
+	t.Helper()
+	public := true
+	set, err := source.NewSet([]*source.Source{{
+		ID:          "docker",
+		Name:        "Docker Hub",
+		Host:        "hub.test",
+		Default:     true,
+		RemoteURL:   "https://registry-1.docker.io",
+		TTL:         "168h",
+		StorageRoot: t.TempDir(),
+		Listen:      "127.0.0.1:0",
+		AdminURL:    "http://127.0.0.1:1",
+		Public:      &public,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return set
+}
 
 func testServer(t *testing.T) (*Server, http.Handler) {
 	t.Helper()
@@ -30,7 +51,7 @@ func testServer(t *testing.T) (*Server, http.Handler) {
 	if err := store.UpsertUser(t.Context(), db, "admin", hash); err != nil {
 		t.Fatal(err)
 	}
-	srv := NewServer(client.NewRegistryClient("http://127.0.0.1:1"), db, t.TempDir(), t.TempDir())
+	srv := NewServer(testSources(t), db, t.TempDir())
 	return srv, srv.Handler()
 }
 

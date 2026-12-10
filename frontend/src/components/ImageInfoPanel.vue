@@ -52,10 +52,10 @@ async function copyValue(value: string, key: string) {
             :key="tag"
             type="button"
             class="tag-chip"
-            :title="pullCommand(entry.name, tag)"
-            @click="copyValue(pullCommand(entry.name, tag), tagCopyKey(entry.name, tag))"
+            :title="pullCommand(entry, tag)"
+            @click="copyValue(pullCommand(entry, tag), tagCopyKey(entry.id, tag))"
           >
-            <Check v-if="copiedKey === tagCopyKey(entry.name, tag)" :size="12" aria-hidden="true" />
+            <Check v-if="copiedKey === tagCopyKey(entry.id, tag)" :size="12" aria-hidden="true" />
             <span>{{ tag }}</span>
           </button>
           <button v-if="remainingTags" type="button" class="tag-chip more-tags" @click="showMoreTags">
@@ -64,15 +64,15 @@ async function copyValue(value: string, key: string) {
         </div>
         <div class="tag-pull-row">
           <span>{{ t('images.pull') }}</span>
-          <code>{{ pullCommand(entry.name) }}</code>
+          <code>{{ pullCommand(entry) }}</code>
           <button
             type="button"
             class="inline-copy"
             :aria-label="t('images.copyPull')"
             :title="t('images.copyPull')"
-            @click="copyValue(pullCommand(entry.name), `pull:${entry.name}`)"
+            @click="copyValue(pullCommand(entry), `pull:${entry.id}`)"
           >
-            <Check v-if="copiedKey === `pull:${entry.name}`" :size="15" aria-hidden="true" />
+            <Check v-if="copiedKey === `pull:${entry.id}`" :size="15" aria-hidden="true" />
             <Copy v-else :size="15" aria-hidden="true" />
           </button>
         </div>
@@ -84,7 +84,7 @@ async function copyValue(value: string, key: string) {
       </details>
       <div v-if="state.files.length" class="tag-files">
         <h3>{{ t('images.files') }}</h3>
-        <a v-for="file in state.files" :key="file.id" :href="fileUrl(entry.name, file.id)">
+        <a v-for="file in state.files" :key="file.id" :href="fileUrl(entry.id, file.id)">
           <Download :size="15" aria-hidden="true" />
           <span>{{ file.originalName }}</span>
           <small>{{ fileSize(file.sizeBytes) }}</small>

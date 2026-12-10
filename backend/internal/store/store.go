@@ -219,13 +219,25 @@ func nullableString(value string) any {
 }
 
 type RepositoryMetadata struct {
+	// ID is the internal identity: "<source>~<repository>".
+	ID          string `json:"id"`
 	Name        string `json:"name"`
+	Source      string `json:"source"`
 	Description string `json:"description"`
 	Readme      string `json:"readme"`
 	Category    string `json:"category"`
 	Website     string `json:"website"`
 	Visible     bool   `json:"visible"`
 	UpdatedAt   string `json:"updatedAt"`
+}
+
+func metadataFromKey(id string) RepositoryMetadata {
+	item := RepositoryMetadata{ID: id, Name: id, Category: "docker", Visible: true}
+	if source, repo, ok := strings.Cut(id, "~"); ok {
+		item.Source = source
+		item.Name = repo
+	}
+	return item
 }
 
 func ListRepositoryMetadata(ctx context.Context, db *sql.DB) (map[string]RepositoryMetadata, error) {
@@ -243,18 +255,18 @@ func ListRepositoryMetadata(ctx context.Context, db *sql.DB) (map[string]Reposit
 		if err != nil {
 			return nil, err
 		}
-		items[item.Name] = item
+		items[item.ID] = item
 	}
 	return items, rows.Err()
 }
 
-func GetRepositoryMetadata(ctx context.Context, db *sql.DB, name string) (RepositoryMetadata, bool, error) {
+func GetRepositoryMetadata(ctx context.Context, db *sql.DB, id string) (RepositoryMetadata, bool, error) {
 	item, err := scanRepositoryMetadata(db.QueryRowContext(ctx, `
 		SELECT name, description, readme, category, website, visible, updated_at
 		FROM repository_metadata
-		WHERE name = ?`, name))
+		WHERE name = ?`, id))
 	if err == sql.ErrNoRows {
-		return RepositoryMetadata{Name: name, Category: "docker", Visible: true}, false, nil
+		return metadataFromKey(id), false, nil
 	}
 	if err != nil {
 		return RepositoryMetadata{}, false, err
@@ -265,14 +277,24 @@ func GetRepositoryMetadata(ctx context.Context, db *sql.DB, name string) (Reposi
 func scanRepositoryMetadata(row rowScanner) (RepositoryMetadata, error) {
 	var item RepositoryMetadata
 	var visible int
-	if err := row.Scan(&item.Name, &item.Description, &item.Readme, &item.Category, &item.Website, &visible, &item.UpdatedAt); err != nil {
+	if err := row.Scan(&item.ID, &item.Description, &item.Readme, &item.Category, &item.Website, &visible, &item.UpdatedAt); err != nil {
 		return item, err
 	}
+	parsed := metadataFromKey(item.ID)
+	item.Name = parsed.Name
+	item.Source = parsed.Source
 	item.Visible = visible != 0
 	return item, nil
 }
 
 func UpsertRepositoryMetadata(ctx context.Context, db *sql.DB, item RepositoryMetadata) error {
+	if item.ID == "" {
+		if item.Source != "" {
+			item.ID = item.Source + "~" + item.Name
+		} else {
+			item.ID = item.Name
+		}
+	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, err := db.ExecContext(ctx, `
 		INSERT INTO repository_metadata (name, description, readme, category, website, visible, created_at, updated_at)
@@ -284,12 +306,12 @@ func UpsertRepositoryMetadata(ctx context.Context, db *sql.DB, item RepositoryMe
 			website = excluded.website,
 			visible = excluded.visible,
 			updated_at = excluded.updated_at`,
-		item.Name, item.Description, item.Readme, item.Category, item.Website, boolInt(item.Visible), now, now)
+		item.ID, item.Description, item.Readme, item.Category, item.Website, boolInt(item.Visible), now, now)
 	return err
 }
 
-func DeleteRepositoryMetadata(ctx context.Context, db *sql.DB, name string) error {
-	_, err := db.ExecContext(ctx, `DELETE FROM repository_metadata WHERE name = ?`, name)
+func DeleteRepositoryMetadata(ctx context.Context, db *sql.DB, id string) error {
+	_, err := db.ExecContext(ctx, `DELETE FROM repository_metadata WHERE name = ?`, id)
 	return err
 }
 

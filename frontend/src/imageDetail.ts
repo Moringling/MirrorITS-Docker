@@ -1,4 +1,5 @@
-import { registryHost, type RepositoryFile } from './api'
+import type { RepositoryFile } from './api'
+import type { ImageEntry } from './images'
 
 export interface ImageTagState {
   loading: boolean
@@ -10,16 +11,16 @@ export interface ImageTagState {
 
 export const TAG_PAGE = 60
 
-export function pullCommand(name: string, tag?: string) {
-  return `docker pull ${registryHost}/${name}${tag ? `:${tag}` : ''}`
+export function pullCommand(entry: Pick<ImageEntry, 'host' | 'pullName'>, tag?: string) {
+  return `docker pull ${entry.host}/${entry.pullName}${tag ? `:${tag}` : ''}`
 }
 
-export function tagCopyKey(name: string, tag: string) {
-  return `tag:${name}:${tag}`
+export function tagCopyKey(id: string, tag: string) {
+  return `tag:${id}:${tag}`
 }
 
-export function fileUrl(name: string, id: number) {
-  return `/api/v1/files/${name.split('/').map(segment => encodeURIComponent(segment)).join('/')}?id=${id}`
+export function fileUrl(id: string, fileID: number) {
+  return `/api/v1/files/${id.split('/').map(segment => encodeURIComponent(segment)).join('/')}?id=${fileID}`
 }
 
 export function fileSize(bytes: number) {

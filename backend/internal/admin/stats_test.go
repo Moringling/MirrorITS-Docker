@@ -17,8 +17,8 @@ func TestAdminStats(t *testing.T) {
 	today := now.Format("2006-01-02")
 	yesterday := now.AddDate(0, 0, -1).Format("2006-01-02")
 	items := []store.ImageRequestCount{
-		{Repository: "library/nginx", Reference: "latest", Date: today, Count: 3, LastRequestedAt: now.Format(time.RFC3339)},
-		{Repository: "library/nginx", Reference: "stable", Date: yesterday, Count: 2, LastRequestedAt: now.Add(-time.Hour).Format(time.RFC3339)},
+		{Repository: "docker~library/nginx", Reference: "latest", Date: today, Count: 3, LastRequestedAt: now.Format(time.RFC3339)},
+		{Repository: "docker~library/nginx", Reference: "stable", Date: yesterday, Count: 2, LastRequestedAt: now.Add(-time.Hour).Format(time.RFC3339)},
 	}
 	if err := store.RecordImageRequestStats(t.Context(), srv.db, items, store.AccessLogCursor{
 		Path: "test.log", Inode: 1, Offset: 1,

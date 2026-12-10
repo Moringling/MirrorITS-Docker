@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 )
 
@@ -18,7 +19,10 @@ type ImageRequestCount struct {
 
 // ImageRequestStat is the aggregated result returned to the admin UI.
 type ImageRequestStat struct {
+	// ID is the internal identity used for grouping.
+	ID              string `json:"-"`
 	Repository      string `json:"repository"`
+	Source          string `json:"source"`
 	Reference       string `json:"reference"`
 	Count           int64  `json:"count"`
 	LastRequestedAt string `json:"lastRequestedAt"`
@@ -134,8 +138,13 @@ func AggregateImageRequestStats(ctx context.Context, db *sql.DB, since, search s
 	items := make([]ImageRequestStat, 0)
 	for rows.Next() {
 		var item ImageRequestStat
-		if err := rows.Scan(&item.Repository, &item.Reference, &item.Count, &item.LastRequestedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.Reference, &item.Count, &item.LastRequestedAt); err != nil {
 			return nil, err
+		}
+		item.Repository = item.ID
+		if source, repo, ok := strings.Cut(item.ID, "~"); ok {
+			item.Source = source
+			item.Repository = repo
 		}
 		items = append(items, item)
 	}

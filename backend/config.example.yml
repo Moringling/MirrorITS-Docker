@@ -1,3 +1,5 @@
+# Legacy single-source configuration.
+# For multi-source deployments use sources.example.yml instead.
 version: 0.1
 log:
   level: info

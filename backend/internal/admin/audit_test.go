@@ -70,7 +70,7 @@ func TestAdminAuditLog(t *testing.T) {
 	}
 	foundTarget := false
 	for _, entry := range page.Items {
-		if entry.Action == "repository_update" && entry.Target == "library/nginx" {
+		if entry.Action == "repository_update" && entry.Target == "docker~library/nginx" {
 			foundTarget = true
 		}
 	}

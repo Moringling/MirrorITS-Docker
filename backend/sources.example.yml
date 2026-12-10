@@ -1,0 +1,55 @@
+version: 1
+
+# The public hostname is used to build pull commands in the UI. Each source
+# must have its own hostname, storage_root and loopback listen address.
+#
+# Credentials support environment expansion. Prefer environment variables over
+# committing secrets to this file.
+sources:
+  - id: docker
+    name: Docker Hub
+    host: hub.itstudio.club
+    default: true
+    remoteurl: https://registry-1.docker.io
+    username: ${DOCKERHUB_USERNAME}
+    password: ${DOCKERHUB_PASSWORD}
+    ttl: 168h
+    storage_root: /var/lib/registry/sources/docker
+    listen: 127.0.0.1:5001
+
+  - id: ghcr
+    name: GitHub Container Registry
+    host: ghcr.hub.itstudio.club
+    remoteurl: https://ghcr.io
+    username: ${GHCR_USERNAME}
+    password: ${GHCR_TOKEN}
+    ttl: 168h
+    storage_root: /var/lib/registry/sources/ghcr
+    listen: 127.0.0.1:5002
+
+  - id: quay
+    name: Quay.io
+    host: quay.hub.itstudio.club
+    remoteurl: https://quay.io
+    ttl: 168h
+    storage_root: /var/lib/registry/sources/quay
+    listen: 127.0.0.1:5003
+
+  - id: k8s
+    name: Kubernetes Registry
+    host: k8s.hub.itstudio.club
+    remoteurl: https://registry.k8s.io
+    ttl: 168h
+    storage_root: /var/lib/registry/sources/k8s
+    listen: 127.0.0.1:5004
+
+  - id: gcr
+    name: Google Container Registry
+    host: gcr.hub.itstudio.club
+    remoteurl: https://gcr.io
+    ttl: 168h
+    storage_root: /var/lib/registry/sources/gcr
+    listen: 127.0.0.1:5005
+    # Private GCR images can use a credential helper instead of a password:
+    # credential_helper: docker-credential-gcloud
+    # credential_lifetime: 1h

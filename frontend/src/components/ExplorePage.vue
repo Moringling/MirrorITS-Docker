@@ -40,11 +40,13 @@ const filteredEntries = computed(() => {
     if (!query) return true
     return [
       entry.name,
+      entry.sourceName,
+      entry.host,
       entry.shortName,
       description(entry),
-      ...(tagStates[entry.name]?.tags || []),
-      tagStates[entry.name]?.readme || '',
-      ...(tagStates[entry.name]?.files || []).map(file => file.originalName),
+      ...(tagStates[entry.id]?.tags || []),
+      tagStates[entry.id]?.readme || '',
+      ...(tagStates[entry.id]?.files || []).map(file => file.originalName),
     ].join(' ').toLowerCase().includes(query)
   })
 })
@@ -66,7 +68,7 @@ function description(entry: ImageEntry) {
 }
 
 function tagButtonLabel(entry: ImageEntry) {
-  const state = tagStates[entry.name]
+  const state = tagStates[entry.id]
   if (!state) return t('images.loadTags')
   if (state.loading) return t('images.loadingTags')
   if (state.error) return t('images.retry')
@@ -75,9 +77,9 @@ function tagButtonLabel(entry: ImageEntry) {
   return t('images.tagCount', { count: state.tags.length })
 }
 
-async function loadTags(name: string) {
-  const previous = tagStates[name]
-  tagStates[name] = {
+async function loadTags(id: string) {
+  const previous = tagStates[id]
+  tagStates[id] = {
     loading: true,
     error: false,
     tags: previous?.tags || [],
@@ -85,8 +87,8 @@ async function loadTags(name: string) {
     files: previous?.files || [],
   }
   try {
-    const data = await api<TagsResponse>(`/repositories/${repositoryPath(name)}`)
-    tagStates[name] = {
+    const data = await api<TagsResponse>(`/repositories/${repositoryPath(id)}`)
+    tagStates[id] = {
       loading: false,
       error: false,
       tags: [...(data.tags || [])].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })),
@@ -94,17 +96,17 @@ async function loadTags(name: string) {
       files: data.files || [],
     }
   } catch {
-    tagStates[name] = { loading: false, error: true, tags: [], readme: '', files: [] }
+    tagStates[id] = { loading: false, error: true, tags: [], readme: '', files: [] }
   }
 }
 
 function toggleTags(entry: ImageEntry) {
-  if (expanded.has(entry.name)) {
-    expanded.delete(entry.name)
+  if (expanded.has(entry.id)) {
+    expanded.delete(entry.id)
     return
   }
-  expanded.add(entry.name)
-  if (!tagStates[entry.name] || tagStates[entry.name].error) void loadTags(entry.name)
+  expanded.add(entry.id)
+  if (!tagStates[entry.id] || tagStates[entry.id].error) void loadTags(entry.id)
 }
 
 function resetFilters() {
@@ -194,7 +196,7 @@ defineExpose({ focusSearch })
               </tr>
             </thead>
             <tbody>
-              <template v-for="entry in pagedEntries" :key="entry.name">
+              <template v-for="entry in pagedEntries" :key="entry.id">
                 <tr>
                       <td class="name-cell">
                         <div class="image-name-group">
@@ -208,6 +210,7 @@ defineExpose({ focusSearch })
                                 <ExternalLink :size="13" aria-hidden="true" />
                               </a>
                               <span v-if="entry.official" class="official-badge">{{ t('images.official') }}</span>
+                              <span v-if="entry.source !== 'docker'" class="source-badge" :title="entry.host">{{ entry.sourceName }}</span>
                             </span>
                             <span class="image-description">{{ description(entry) }}</span>
                           </span>
@@ -217,17 +220,17 @@ defineExpose({ focusSearch })
                         <button
                           type="button"
                           class="tag-toggle"
-                          :aria-expanded="expanded.has(entry.name)"
+                          :aria-expanded="expanded.has(entry.id)"
                           @click="toggleTags(entry)"
                         >
                           <span>{{ tagButtonLabel(entry) }}</span>
-                          <ChevronDown :size="15" :class="{ rotated: expanded.has(entry.name) }" aria-hidden="true" />
+                          <ChevronDown :size="15" :class="{ rotated: expanded.has(entry.id) }" aria-hidden="true" />
                         </button>
                       </td>
                     </tr>
-                    <tr v-if="expanded.has(entry.name)" class="tag-detail-row">
+                    <tr v-if="expanded.has(entry.id)" class="tag-detail-row">
                       <td colspan="2">
-                        <ImageInfoPanel :entry="entry" :state="tagStates[entry.name]" @retry="loadTags(entry.name)" />
+                        <ImageInfoPanel :entry="entry" :state="tagStates[entry.id]" @retry="loadTags(entry.id)" />
                       </td>
                     </tr>
               </template>
@@ -236,7 +239,7 @@ defineExpose({ focusSearch })
         </div>
 
         <div v-if="pagedEntries.length && viewMode === 'cards'" class="image-card-grid">
-          <article v-for="entry in pagedEntries" :key="entry.name" class="image-card">
+          <article v-for="entry in pagedEntries" :key="entry.id" class="image-card">
             <header class="image-card-head">
               <span class="image-mark"><Container :size="17" aria-hidden="true" /></span>
               <span class="image-name-line">
@@ -245,6 +248,7 @@ defineExpose({ focusSearch })
                   <ExternalLink :size="13" aria-hidden="true" />
                 </a>
                 <span v-if="entry.official" class="official-badge">{{ t('images.official') }}</span>
+                <span v-if="entry.source !== 'docker'" class="source-badge" :title="entry.host">{{ entry.sourceName }}</span>
               </span>
             </header>
             <p class="image-card-description">{{ description(entry) }}</p>
@@ -252,15 +256,15 @@ defineExpose({ focusSearch })
               <button
                 type="button"
                 class="tag-toggle"
-                :aria-expanded="expanded.has(entry.name)"
+                :aria-expanded="expanded.has(entry.id)"
                 @click="toggleTags(entry)"
               >
                 <span>{{ tagButtonLabel(entry) }}</span>
-                <ChevronDown :size="15" :class="{ rotated: expanded.has(entry.name) }" aria-hidden="true" />
+                <ChevronDown :size="15" :class="{ rotated: expanded.has(entry.id) }" aria-hidden="true" />
               </button>
             </div>
-            <div v-if="expanded.has(entry.name)" class="image-card-details">
-              <ImageInfoPanel :entry="entry" :state="tagStates[entry.name]" @retry="loadTags(entry.name)" />
+            <div v-if="expanded.has(entry.id)" class="image-card-details">
+              <ImageInfoPanel :entry="entry" :state="tagStates[entry.id]" @retry="loadTags(entry.id)" />
             </div>
           </article>
         </div>
