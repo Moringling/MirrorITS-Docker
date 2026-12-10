@@ -1,6 +1,6 @@
 # MirrorITS Docker
 
-MirrorITS Docker 是一个 Docker 镜像加速与缓存项目，由 Go 后端和 Vue 3 前端组成。后端提供 Docker Registry pull-through cache、管理 API、SQLite 数据存储、请求统计和操作记录；前端提供公开镜像站和管理后台。
+爱特开源软件镜像站 Docker 站的前端与管理服务，由[中国海洋大学爱特工作室](https://www.itouc.cn/)开发部署。使用 Vue 3、TypeScript 和 Go，支持镜像拉取、在线浏览、使用帮助、流量统计与管理后台，镜像功能由 [distribution](https://github.com/distribution/distribution) 驱动。
 
 ## 功能
 
